@@ -98,6 +98,22 @@ export function TodayPage() {
         </section>
       )}
 
+      {data && data.counts.overdue > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-950">
+          <span>
+            You have <strong>{data.counts.overdue}</strong> overdue commitment
+            {data.counts.overdue === 1 ? '' : 's'}. Review recovery options before modifying
+            deadlines.
+          </span>
+          <Link
+            to="/planner"
+            className="font-medium text-[#2f5d46] hover:underline"
+          >
+            Review Recovery in Planner →
+          </Link>
+        </div>
+      )}
+
       {recommendationsQuery.data && recommendationsQuery.data.recommendations.length > 0 && (
         <section
           aria-label="Recommended next task"

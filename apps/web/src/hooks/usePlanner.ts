@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  ApplyRecoveryActionRequest,
   AvailabilityExceptionDto,
   AvailabilityPolicyDto,
   BatchCreatePlannedBlocksRequest,
   CreateAvailabilityExceptionRequest,
   CreatePlannedBlockRequest,
+  OverdueRecoveryReportDto,
   PlannedBlockDto,
   SuggestedScheduleData,
   TaskRecommendationDto,
@@ -159,5 +161,31 @@ export function useDeleteApprovedBlockMutation() {
         method: 'DELETE',
       }),
     onSuccess: invalidate,
+  });
+}
+
+export function useOverdueRecoveryQuery() {
+  const status = useAuthStore((s) => s.status);
+  return useQuery({
+    queryKey: ['planner', 'recovery'],
+    queryFn: () => apiRequest<OverdueRecoveryReportDto>('/api/v1/planner/recovery'),
+    enabled: status === 'authenticated',
+  });
+}
+
+export function useApplyRecoveryActionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ApplyRecoveryActionRequest) =>
+      apiRequest<{ appliedAction: string }>('/api/v1/planner/recovery/apply', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['planner'] });
+      void queryClient.invalidateQueries({ queryKey: ['availability'] });
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
   });
 }

@@ -4,3 +4,4 @@ export * from './estimation.js';
 export * from './dependencies.js';
 export * from './availability.js';
 export * from './recommendations.js';
+export * from './recovery.js';

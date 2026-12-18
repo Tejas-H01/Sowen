@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import {
+  ApplyRecoveryActionRequestSchema,
   BatchCreatePlannedBlocksRequestSchema,
   CreatePlannedBlockRequestSchema,
   UpdatePlannedBlockRequestSchema,
@@ -14,6 +15,10 @@ import {
   listApprovedPlannedBlocks,
   updateApprovedPlannedBlock,
 } from '../services/planner.service.js';
+import {
+  applyRecoveryActionForUser,
+  getOverdueRecoveryForUser,
+} from '../services/recovery.service.js';
 import { sendSuccess } from '../utils/http.js';
 
 export interface PlannerRouterDeps {
@@ -84,6 +89,19 @@ export function createPlannerRouter(deps: PlannerRouterDeps): Router {
   router.delete('/blocks/:id', async (req, res) => {
     if (!req.auth) throw new AppError({ statusCode: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' });
     const result = await deleteApprovedPlannedBlock(req.auth.userId, getParam(req.params['id']));
+    sendSuccess(res, 200, result);
+  });
+
+  router.get('/recovery', async (req, res) => {
+    if (!req.auth) throw new AppError({ statusCode: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' });
+    const report = await getOverdueRecoveryForUser(req.auth.userId, req.auth.timezone);
+    sendSuccess(res, 200, report);
+  });
+
+  router.post('/recovery/apply', async (req, res) => {
+    if (!req.auth) throw new AppError({ statusCode: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' });
+    const input = ApplyRecoveryActionRequestSchema.parse(req.body);
+    const result = await applyRecoveryActionForUser(req.auth.userId, req.auth.timezone, input);
     sendSuccess(res, 200, result);
   });
 

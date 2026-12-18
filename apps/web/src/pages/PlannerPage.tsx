@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { AvailabilityPolicyDto } from '@sowen/contracts';
 import {
+  useApplyRecoveryActionMutation,
   useApproveBlockMutation,
   useApproveScheduleBatchMutation,
   useApprovedBlocksQuery,
@@ -22,6 +23,7 @@ import {
   useDeleteApprovedBlockMutation,
   useDeleteAvailabilityExceptionMutation,
   useFeasibilityQuery,
+  useOverdueRecoveryQuery,
   useRecommendationsQuery,
   useSuggestedScheduleQuery,
   useUpdateAvailabilityPolicyMutation,
@@ -50,6 +52,7 @@ export function PlannerPage() {
   const recommendationsQuery = useRecommendationsQuery();
   const suggestedScheduleQuery = useSuggestedScheduleQuery(7);
   const approvedBlocksQuery = useApprovedBlocksQuery();
+  const recoveryQuery = useOverdueRecoveryQuery();
 
   const updatePolicy = useUpdateAvailabilityPolicyMutation();
   const createException = useCreateAvailabilityExceptionMutation();
@@ -57,6 +60,7 @@ export function PlannerPage() {
   const approveBlock = useApproveBlockMutation();
   const approveBatch = useApproveScheduleBatchMutation();
   const deleteBlock = useDeleteApprovedBlockMutation();
+  const applyRecovery = useApplyRecoveryActionMutation();
 
   const [policyDraft, setPolicyDraft] = useState<AvailabilityPolicyDto | null>(null);
   const [exDateKey, setExDateKey] = useState('');
@@ -679,6 +683,109 @@ export function PlannerPage() {
           )}
         </div>
       </section>
+
+      {/* Overdue Recovery */}
+      {recoveryQuery.data && recoveryQuery.data.overdueCount > 0 && (
+        <section
+          id="recovery"
+          className="space-y-4 rounded-xl border border-amber-200 bg-amber-50/40 p-6"
+        >
+          <div>
+            <h2 className="text-base font-semibold text-stone-900">
+              Overdue Recovery ({recoveryQuery.data.overdueCount})
+            </h2>
+            <p className="mt-1 text-xs text-stone-600">{recoveryQuery.data.impactSummary}</p>
+          </div>
+
+          {applyRecovery.error instanceof ApiClientError && (
+            <p role="alert" className="text-xs text-red-700">
+              {applyRecovery.error.message}
+            </p>
+          )}
+
+          <div className="space-y-3">
+            {recoveryQuery.data.items.map((item) => (
+              <div
+                key={item.taskId}
+                className="space-y-2 rounded-lg border border-stone-200 bg-white p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-stone-900">{item.title}</p>
+                  <span className="text-xs text-red-700">{item.overdueHours}h overdue</span>
+                </div>
+                <div className="space-y-1.5">
+                  {item.suggestions.map((sug, sIdx) => (
+                    <div
+                      key={`${item.taskId}-${sug.kind}-${sIdx}`}
+                      className="flex flex-col gap-2 rounded border border-stone-200 bg-stone-50/60 px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div>
+                        <p className="font-medium text-stone-800">{sug.label}</p>
+                        <p className="text-stone-500">{sug.explanation}</p>
+                      </div>
+                      {sug.kind !== 'resolve_prerequisite' && (
+                        <button
+                          type="button"
+                          disabled={applyRecovery.isPending}
+                          onClick={() => {
+                            if (sug.kind === 'reschedule' && sug.suggestedDueAt) {
+                              applyRecovery.mutate({
+                                action: 'reschedule',
+                                taskId: item.taskId,
+                                version: item.version,
+                                dueAt: sug.suggestedDueAt,
+                              });
+                            } else if (sug.kind === 'reprioritize' && sug.suggestedPriority) {
+                              applyRecovery.mutate({
+                                action: 'reprioritize',
+                                taskId: item.taskId,
+                                version: item.version,
+                                priority: sug.suggestedPriority,
+                              });
+                            } else if (
+                              sug.kind === 'revise_remaining' &&
+                              sug.suggestedRemainingMinutes !== undefined
+                            ) {
+                              applyRecovery.mutate({
+                                action: 'revise_remaining',
+                                taskId: item.taskId,
+                                version: item.version,
+                                remainingEffortMinutes: sug.suggestedRemainingMinutes,
+                              });
+                            } else if (
+                              sug.kind === 'allocate_block' &&
+                              sug.suggestedBlockStartAt &&
+                              sug.suggestedBlockEndAt
+                            ) {
+                              applyRecovery.mutate({
+                                action: 'allocate_block',
+                                taskId: item.taskId,
+                                version: item.version,
+                                startAt: sug.suggestedBlockStartAt,
+                                endAt: sug.suggestedBlockEndAt,
+                              });
+                            } else if (sug.kind === 'split' && sug.suggestedSubtasks) {
+                              applyRecovery.mutate({
+                                action: 'split',
+                                taskId: item.taskId,
+                                version: item.version,
+                                subtasks: sug.suggestedSubtasks,
+                              });
+                            }
+                          }}
+                          className="w-fit shrink-0 rounded bg-[#2f5d46] px-3 py-1 font-medium text-white hover:bg-[#234735] disabled:opacity-50"
+                        >
+                          Approve &amp; Apply
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
