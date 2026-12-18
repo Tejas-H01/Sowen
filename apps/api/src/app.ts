@@ -15,7 +15,9 @@ import { requestIdMiddleware } from './middleware/requestId.js';
 import { sanitizeBodyMiddleware } from './middleware/sanitize.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 import { createAvailabilityRouter } from './routes/availability.routes.js';
+import { createExportsRouter } from './routes/exports.routes.js';
 import { createFocusRouter } from './routes/focus.routes.js';
+import { createInsightsRouter } from './routes/insights.routes.js';
 import { createPlannerRouter } from './routes/planner.routes.js';
 import { createSystemRouter } from './routes/system.routes.js';
 import { createTasksRouter } from './routes/tasks.routes.js';
@@ -145,6 +147,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/availability', createAvailabilityRouter({ requireAuth }));
   app.use('/api/v1/planner', createPlannerRouter({ requireAuth }));
   app.use('/api/v1/world', createWorldRouter({ requireAuth }));
+  app.use('/api/v1/insights', createInsightsRouter({ requireAuth }));
+  app.use('/api/v1/exports', createExportsRouter({ requireAuth }));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

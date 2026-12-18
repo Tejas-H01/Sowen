@@ -6,7 +6,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { refreshSessionSingleFlight } from './lib/apiClient';
 import { AllTasksPage } from './pages/AllTasksPage';
 import { FocusPage } from './pages/FocusPage';
-import { FutureModulePage } from './pages/FutureModulePage';
+import { InsightsPage } from './pages/InsightsPage';
 import { LoginPage } from './pages/LoginPage';
 import { MyWorldPage } from './pages/MyWorldPage';
 import { PlannerPage } from './pages/PlannerPage';
@@ -53,17 +53,7 @@ export function App() {
             <Route path="/planner" element={<PlannerPage />} />
             <Route path="/focus" element={<FocusPage />} />
             <Route path="/world" element={<MyWorldPage />} />
-            <Route
-              path="/insights"
-              element={
-                <FutureModulePage
-                  title="Insights"
-                  pillar="PLAN"
-                  plannedPhase="Phase 3 (P2)"
-                  summary="Historical effort accuracy, focus distribution, and private JSON/CSV data exports."
-                />
-              }
-            />
+            <Route path="/insights" element={<InsightsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
 

@@ -6,3 +6,4 @@ export * from './availability.js';
 export * from './recommendations.js';
 export * from './recovery.js';
 export * from './progression.js';
+export * from './insights.js';
