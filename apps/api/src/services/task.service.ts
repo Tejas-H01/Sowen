@@ -1,0 +1,460 @@
+import { randomUUID } from 'node:crypto';
+import { Types } from 'mongoose';
+import type {
+  CreateTaskRequest,
+  DashboardData,
+  TaskDto,
+  TaskListData,
+  TaskListQuery,
+  UpdateTaskRequest,
+} from '@sowen/contracts';
+import {
+  classifyDeadlineCondition,
+  computeDashboardCounts,
+  getCalendarDateKey,
+  getTaskPriorityWeight,
+} from '@sowen/domain';
+import { AppError } from '../errors/AppError.js';
+import { TaskModel, type TaskDocument } from '../models/Task.model.js';
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function assertValidTaskId(taskId: string): Types.ObjectId {
+  if (!Types.ObjectId.isValid(taskId)) {
+    throw new AppError({
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      message: 'Task not found',
+    });
+  }
+  return new Types.ObjectId(taskId);
+}
+
+export function toTaskDto(
+  task: Pick<
+    TaskDocument,
+    | '_id'
+    | 'clientUuid'
+    | 'title'
+    | 'description'
+    | 'priority'
+    | 'category'
+    | 'status'
+    | 'dueAt'
+    | 'originalEstimateMinutes'
+    | 'completedAt'
+    | 'version'
+    | 'createdAt'
+    | 'updatedAt'
+  >,
+  timeZone: string,
+  now: Date,
+): TaskDto {
+  return {
+    id: task._id.toString(),
+    clientUuid: task.clientUuid,
+    title: task.title,
+    description: task.description,
+    priority: task.priority,
+    category: task.category,
+    status: task.status,
+    deadlineCondition: classifyDeadlineCondition(task.dueAt, task.status, timeZone, now),
+    dueAt: task.dueAt ? task.dueAt.toISOString() : null,
+    originalEstimateMinutes: task.originalEstimateMinutes,
+    completedAt: task.completedAt ? task.completedAt.toISOString() : null,
+    version: task.version,
+    createdAt: task.createdAt.toISOString(),
+    updatedAt: task.updatedAt.toISOString(),
+  };
+}
+
+function sortTasks(
+  tasks: TaskDto[],
+  sortBy: TaskListQuery['sortBy'],
+  sortOrder: TaskListQuery['sortOrder'],
+): TaskDto[] {
+  const dir = sortOrder === 'asc' ? 1 : -1;
+
+  return [...tasks].sort((a, b) => {
+    if (sortBy === 'priority') {
+      const diff = getTaskPriorityWeight(a.priority) - getTaskPriorityWeight(b.priority);
+      if (diff !== 0) return diff * dir;
+    } else if (sortBy === 'dueAt') {
+      if (a.dueAt === null && b.dueAt !== null) return 1;
+      if (a.dueAt !== null && b.dueAt === null) return -1;
+      if (a.dueAt !== null && b.dueAt !== null) {
+        const diff = Date.parse(a.dueAt) - Date.parse(b.dueAt);
+        if (diff !== 0) return diff * dir;
+      }
+    } else if (sortBy === 'createdAt') {
+      const diff = Date.parse(a.createdAt) - Date.parse(b.createdAt);
+      if (diff !== 0) return diff * dir;
+    } else if (sortBy === 'updatedAt') {
+      const diff = Date.parse(a.updatedAt) - Date.parse(b.updatedAt);
+      if (diff !== 0) return diff * dir;
+    }
+
+    return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+  });
+}
+
+export async function createTaskForUser(
+  userId: string,
+  timeZone: string,
+  input: CreateTaskRequest,
+): Promise<TaskDto> {
+  const clientUuid = input.clientUuid ?? randomUUID();
+
+  try {
+    const created = await TaskModel.create({
+      clientUuid,
+      userId: new Types.ObjectId(userId),
+      title: input.title,
+      description: input.description,
+      priority: input.priority,
+      category: input.category,
+      status: 'pending',
+      dueAt: input.dueAt ? new Date(input.dueAt) : null,
+      originalEstimateMinutes: input.originalEstimateMinutes ?? null,
+      completedAt: null,
+      version: 1,
+      deletedAt: null,
+    });
+
+    return toTaskDto(created, timeZone, new Date());
+  } catch (err) {
+    if (
+      typeof err === 'object' &&
+      err !== null &&
+      'code' in err &&
+      (err as { code?: number }).code === 11000
+    ) {
+      throw new AppError({
+        statusCode: 409,
+        code: 'CONFLICT',
+        message: 'A task with this client identifier already exists',
+      });
+    }
+    throw err;
+  }
+}
+
+export async function getTaskForUser(
+  userId: string,
+  timeZone: string,
+  taskId: string,
+): Promise<TaskDto> {
+  const objectId = assertValidTaskId(taskId);
+  const task = await TaskModel.findOne({
+    _id: objectId,
+    userId: new Types.ObjectId(userId),
+    deletedAt: null,
+  }).lean();
+
+  if (!task) {
+    throw new AppError({
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      message: 'Task not found',
+    });
+  }
+
+  return toTaskDto(task, timeZone, new Date());
+}
+
+export async function listTasksForUser(
+  userId: string,
+  timeZone: string,
+  query: TaskListQuery,
+): Promise<TaskListData> {
+  const filter: Record<string, unknown> = {
+    userId: new Types.ObjectId(userId),
+    deletedAt: null,
+  };
+
+  if (query.status) {
+    filter['status'] = query.status;
+  }
+  if (query.priority) {
+    filter['priority'] = query.priority;
+  }
+  if (query.category) {
+    filter['category'] = query.category;
+  }
+  if (query.search && query.search.trim().length > 0) {
+    const escaped = escapeRegex(query.search.trim());
+    const regex = new RegExp(escaped, 'i');
+    filter['$or'] = [{ title: regex }, { description: regex }];
+  }
+
+  const docs = await TaskModel.find(filter).lean();
+  const now = new Date();
+
+  let mapped = docs.map((doc) => toTaskDto(doc, timeZone, now));
+
+  if (query.deadlineCondition) {
+    mapped = mapped.filter((task) => task.deadlineCondition === query.deadlineCondition);
+  }
+
+  const sorted = sortTasks(mapped, query.sortBy, query.sortOrder);
+  const total = sorted.length;
+  const totalPages = total === 0 ? 0 : Math.ceil(total / query.limit);
+  const start = (query.page - 1) * query.limit;
+  const items = sorted.slice(start, start + query.limit);
+
+  return {
+    items,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages,
+    },
+  };
+}
+
+export async function getDashboardForUser(
+  userId: string,
+  timeZone: string,
+  now: Date = new Date(),
+): Promise<DashboardData> {
+  const docs = await TaskModel.find({
+    userId: new Types.ObjectId(userId),
+    deletedAt: null,
+  }).lean();
+
+  const counts = computeDashboardCounts(
+    docs.map((doc) => ({ dueAt: doc.dueAt, status: doc.status })),
+    timeZone,
+    now,
+  );
+
+  const dtos = docs.map((doc) => toTaskDto(doc, timeZone, now));
+
+  const overdueTasks = sortTasks(
+    dtos.filter((t) => t.deadlineCondition === 'overdue'),
+    'dueAt',
+    'asc',
+  );
+  const dueTodayTasks = sortTasks(
+    dtos.filter((t) => t.deadlineCondition === 'today'),
+    'dueAt',
+    'asc',
+  );
+  const upcomingTasks = sortTasks(
+    dtos.filter((t) => t.deadlineCondition === 'upcoming'),
+    'dueAt',
+    'asc',
+  );
+  const completedTasks = sortTasks(
+    dtos.filter((t) => t.status === 'completed'),
+    'updatedAt',
+    'desc',
+  ).slice(0, 10);
+
+  return {
+    timezone: timeZone,
+    todayDateKey: getCalendarDateKey(now, timeZone),
+    counts,
+    overdueTasks,
+    dueTodayTasks,
+    upcomingTasks,
+    completedTasks,
+  };
+}
+
+export async function updateTaskForUser(
+  userId: string,
+  timeZone: string,
+  taskId: string,
+  input: UpdateTaskRequest,
+): Promise<TaskDto> {
+  const objectId = assertValidTaskId(taskId);
+  const ownerId = new Types.ObjectId(userId);
+
+  const setFields: Record<string, unknown> = {};
+  if (input.title !== undefined) setFields['title'] = input.title;
+  if (input.description !== undefined) setFields['description'] = input.description;
+  if (input.priority !== undefined) setFields['priority'] = input.priority;
+  if (input.category !== undefined) setFields['category'] = input.category;
+  if (input.dueAt !== undefined) setFields['dueAt'] = input.dueAt ? new Date(input.dueAt) : null;
+  if (input.originalEstimateMinutes !== undefined) {
+    setFields['originalEstimateMinutes'] = input.originalEstimateMinutes;
+  }
+
+  const updated = await TaskModel.findOneAndUpdate(
+    {
+      _id: objectId,
+      userId: ownerId,
+      deletedAt: null,
+      version: input.version,
+    },
+    {
+      $set: setFields,
+      $inc: { version: 1 },
+    },
+    { returnDocument: 'after' },
+  ).lean();
+
+  if (!updated) {
+    const existing = await TaskModel.findOne({
+      _id: objectId,
+      userId: ownerId,
+      deletedAt: null,
+    })
+      .select('_id')
+      .lean();
+
+    if (existing) {
+      throw new AppError({
+        statusCode: 409,
+        code: 'CONFLICT',
+        message: 'Task version conflict; please refresh and retry',
+      });
+    }
+
+    throw new AppError({
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      message: 'Task not found',
+    });
+  }
+
+  return toTaskDto(updated, timeZone, new Date());
+}
+
+async function transitionTaskStatus(
+  userId: string,
+  timeZone: string,
+  taskId: string,
+  targetStatus: 'pending' | 'completed',
+  expectedVersion?: number,
+): Promise<TaskDto> {
+  const objectId = assertValidTaskId(taskId);
+  const ownerId = new Types.ObjectId(userId);
+  const now = new Date();
+
+  const filter: Record<string, unknown> = {
+    _id: objectId,
+    userId: ownerId,
+    deletedAt: null,
+  };
+  if (expectedVersion !== undefined) {
+    filter['version'] = expectedVersion;
+  }
+
+  const updated = await TaskModel.findOneAndUpdate(
+    filter,
+    {
+      $set: {
+        status: targetStatus,
+        completedAt: targetStatus === 'completed' ? now : null,
+      },
+      $inc: { version: 1 },
+    },
+    { returnDocument: 'after' },
+  ).lean();
+
+  if (!updated) {
+    if (expectedVersion !== undefined) {
+      const existing = await TaskModel.findOne({
+        _id: objectId,
+        userId: ownerId,
+        deletedAt: null,
+      })
+        .select('_id')
+        .lean();
+
+      if (existing) {
+        throw new AppError({
+          statusCode: 409,
+          code: 'CONFLICT',
+          message: 'Task version conflict; please refresh and retry',
+        });
+      }
+    }
+
+    throw new AppError({
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      message: 'Task not found',
+    });
+  }
+
+  return toTaskDto(updated, timeZone, now);
+}
+
+export async function completeTaskForUser(
+  userId: string,
+  timeZone: string,
+  taskId: string,
+  expectedVersion?: number,
+): Promise<TaskDto> {
+  return transitionTaskStatus(userId, timeZone, taskId, 'completed', expectedVersion);
+}
+
+export async function reopenTaskForUser(
+  userId: string,
+  timeZone: string,
+  taskId: string,
+  expectedVersion?: number,
+): Promise<TaskDto> {
+  return transitionTaskStatus(userId, timeZone, taskId, 'pending', expectedVersion);
+}
+
+export async function softDeleteTaskForUser(
+  userId: string,
+  taskId: string,
+  expectedVersion?: number,
+): Promise<{ deletedId: string }> {
+  const objectId = assertValidTaskId(taskId);
+  const ownerId = new Types.ObjectId(userId);
+
+  const filter: Record<string, unknown> = {
+    _id: objectId,
+    userId: ownerId,
+    deletedAt: null,
+  };
+  if (expectedVersion !== undefined) {
+    filter['version'] = expectedVersion;
+  }
+
+  const deleted = await TaskModel.findOneAndUpdate(
+    filter,
+    {
+      $set: { deletedAt: new Date() },
+      $inc: { version: 1 },
+    },
+    { returnDocument: 'after' },
+  ).lean();
+
+  if (!deleted) {
+    if (expectedVersion !== undefined) {
+      const existing = await TaskModel.findOne({
+        _id: objectId,
+        userId: ownerId,
+        deletedAt: null,
+      })
+        .select('_id')
+        .lean();
+
+      if (existing) {
+        throw new AppError({
+          statusCode: 409,
+          code: 'CONFLICT',
+          message: 'Task version conflict; please refresh and retry',
+        });
+      }
+    }
+
+    throw new AppError({
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      message: 'Task not found',
+    });
+  }
+
+  return { deletedId: deleted._id.toString() };
+}
