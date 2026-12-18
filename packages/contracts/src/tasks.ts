@@ -6,6 +6,7 @@ import {
   TaskStatusSchema,
   UuidSchema,
 } from './common.js';
+import { TaskDependencySummarySchema } from './dependencies.js';
 import { TaskEstimationDtoSchema } from './estimation.js';
 
 export const TaskTitleSchema = z
@@ -97,6 +98,7 @@ export const TaskDtoSchema = z.object({
   actualEffortSeconds: z.number().int().min(0),
   actualEffortMinutes: z.number().int().min(0),
   estimation: TaskEstimationDtoSchema,
+  dependencies: TaskDependencySummarySchema,
   completedAt: z.iso.datetime().nullable(),
   version: z.number().int().min(1),
   createdAt: z.iso.datetime(),

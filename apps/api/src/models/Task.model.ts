@@ -23,6 +23,7 @@ export interface TaskDocument extends Document {
   adjustedEstimateMinutes: number | null;
   remainingEffortOverrideMinutes: number | null;
   estimationFeedbackStatus: EstimationFeedbackStatus;
+  dependsOnTaskIds: Types.ObjectId[];
   completedAt: Date | null;
   version: number;
   deletedAt: Date | null;
@@ -91,6 +92,12 @@ const taskSchema = new Schema<TaskDocument>(
       required: true,
       default: 'none',
     },
+    dependsOnTaskIds: [
+      {
+        type: Schema.Types.ObjectId,
+        ref: 'Task',
+      },
+    ],
     completedAt: {
       type: Date,
       default: null,
@@ -115,6 +122,7 @@ taskSchema.index({ userId: 1, clientUuid: 1 }, { unique: true });
 taskSchema.index({ userId: 1, deletedAt: 1, status: 1, dueAt: 1 });
 taskSchema.index({ userId: 1, deletedAt: 1, category: 1, priority: 1 });
 taskSchema.index({ userId: 1, deletedAt: 1, updatedAt: -1 });
+taskSchema.index({ userId: 1, deletedAt: 1, dependsOnTaskIds: 1 });
 
 export const TaskModel: Model<TaskDocument> =
   (mongoose.models['Task'] as Model<TaskDocument> | undefined) ??

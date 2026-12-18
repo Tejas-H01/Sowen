@@ -1,5 +1,16 @@
 import { useState } from 'react';
-import { Calendar, Check, Clock, Pencil, Play, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import {
+  Calendar,
+  Check,
+  Clock,
+  GitBranch,
+  Lock,
+  Pencil,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { TaskDto } from '@sowen/contracts';
 import {
@@ -39,7 +50,8 @@ export function TaskCard({
   const dismissEstimation = useDismissEstimationMutation();
   const reviseRemaining = useReviseRemainingEffortMutation();
 
-  const { estimation } = task;
+  const { estimation, dependencies } = task;
+  const isBlocked = !isCompleted && dependencies.isBlocked;
   const hasCalibrationSuggestion =
     !isCompleted &&
     estimation.originalEstimateMinutes !== null &&
@@ -63,16 +75,29 @@ export function TaskCard({
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <button
             type="button"
-            disabled={isBusy}
+            disabled={isBusy || isBlocked}
+            title={
+              isBlocked
+                ? dependencies.blockingReasons[0] ?? 'Blocked by prerequisite'
+                : isCompleted
+                  ? 'Reopen task'
+                  : 'Mark completed'
+            }
             onClick={() => (isCompleted ? onReopen(task) : onComplete(task))}
             aria-label={isCompleted ? `Reopen ${task.title}` : `Complete ${task.title}`}
             className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f5d46] ${
               isCompleted
                 ? 'border-[#2f5d46] bg-[#2f5d46] text-white hover:bg-[#234735]'
-                : 'border-stone-300 bg-white text-transparent hover:border-[#2f5d46]'
+                : isBlocked
+                  ? 'cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400'
+                  : 'border-stone-300 bg-white text-transparent hover:border-[#2f5d46]'
             }`}
           >
-            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+            {isBlocked ? (
+              <Lock className="h-3 w-3" aria-hidden="true" />
+            ) : (
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
           </button>
 
           <div className="min-w-0 flex-1 space-y-1.5">
@@ -124,6 +149,23 @@ export function TaskCard({
                   {!isCompleted && estimation.remainingEffortMinutes !== null
                     ? ` · ${estimation.remainingEffortMinutes}m left`
                     : ''}
+                </span>
+              )}
+
+              {isBlocked && (
+                <span
+                  title={dependencies.blockingReasons.join('; ')}
+                  className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-800"
+                >
+                  <Lock className="h-3 w-3" aria-hidden="true" />
+                  Blocked: {dependencies.blockingReasons[0]}
+                </span>
+              )}
+
+              {dependencies.downstreamCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5 text-[11px] text-stone-600">
+                  <GitBranch className="h-3 w-3" aria-hidden="true" />
+                  Unblocks {dependencies.downstreamCount}
                 </span>
               )}
 

@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import {
   AcceptTaskEstimationRequestSchema,
+  AddTaskPrerequisiteRequestSchema,
   CreateTaskRequestSchema,
   ReviseRemainingEffortRequestSchema,
   TaskListQuerySchema,
@@ -8,6 +9,12 @@ import {
   UpdateTaskRequestSchema,
 } from '@sowen/contracts';
 import { AppError } from '../errors/AppError.js';
+import {
+  addTaskPrerequisite,
+  getTaskDependenciesDetail,
+  getUserDependencyGraph,
+  removeTaskPrerequisite,
+} from '../services/dependencies.service.js';
 import { getUserEstimationProfile } from '../services/estimation.service.js';
 import {
   acceptTaskEstimationForUser,
@@ -50,6 +57,14 @@ export function createTasksRouter(deps: TasksRouterDeps): Router {
     }
     const profile = await getUserEstimationProfile(req.auth.userId);
     sendSuccess(res, 200, profile);
+  });
+
+  router.get('/dependency-graph', async (req, res) => {
+    if (!req.auth) {
+      throw new AppError({ statusCode: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' });
+    }
+    const graph = await getUserDependencyGraph(req.auth.userId);
+    sendSuccess(res, 200, graph);
   });
 
   router.get('/', async (req, res) => {
@@ -171,6 +186,42 @@ export function createTasksRouter(deps: TasksRouterDeps): Router {
       input,
     );
     sendSuccess(res, 200, { task });
+  });
+
+  router.get('/:id/dependencies', async (req, res) => {
+    if (!req.auth) {
+      throw new AppError({ statusCode: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' });
+    }
+    const detail = await getTaskDependenciesDetail(
+      req.auth.userId,
+      getParamId(req.params['id']),
+    );
+    sendSuccess(res, 200, detail);
+  });
+
+  router.post('/:id/dependencies', async (req, res) => {
+    if (!req.auth) {
+      throw new AppError({ statusCode: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' });
+    }
+    const input = AddTaskPrerequisiteRequestSchema.parse(req.body);
+    const detail = await addTaskPrerequisite(
+      req.auth.userId,
+      getParamId(req.params['id']),
+      input.prerequisiteTaskId,
+    );
+    sendSuccess(res, 200, detail);
+  });
+
+  router.delete('/:id/dependencies/:prerequisiteId', async (req, res) => {
+    if (!req.auth) {
+      throw new AppError({ statusCode: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' });
+    }
+    const detail = await removeTaskPrerequisite(
+      req.auth.userId,
+      getParamId(req.params['id']),
+      getParamId(req.params['prerequisiteId']),
+    );
+    sendSuccess(res, 200, detail);
   });
 
   router.delete('/:id', async (req, res) => {

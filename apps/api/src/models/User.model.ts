@@ -5,6 +5,7 @@ export interface UserDocument extends Document {
   passwordHash: string;
   displayName: string;
   timezone: string;
+  graphRevision: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -33,6 +34,11 @@ const userSchema = new Schema<UserDocument>(
       required: true,
       default: 'UTC',
       trim: true,
+    },
+    graphRevision: {
+      type: Number,
+      required: true,
+      default: 1,
     },
   },
   {

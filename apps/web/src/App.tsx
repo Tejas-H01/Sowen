@@ -8,6 +8,7 @@ import { AllTasksPage } from './pages/AllTasksPage';
 import { FocusPage } from './pages/FocusPage';
 import { FutureModulePage } from './pages/FutureModulePage';
 import { LoginPage } from './pages/LoginPage';
+import { PlannerPage } from './pages/PlannerPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TodayPage } from './pages/TodayPage';
@@ -48,17 +49,7 @@ export function App() {
             <Route path="/today" element={<TodayPage />} />
             <Route path="/tasks" element={<AllTasksPage />} />
             <Route path="/upcoming" element={<UpcomingPage />} />
-            <Route
-              path="/planner"
-              element={
-                <FutureModulePage
-                  title="Planner"
-                  pillar="PLAN"
-                  plannedPhase="Phase 2 (P1)"
-                  summary="Deterministic workload feasibility, finish-to-start task dependencies, estimation calibration, and explainable next-task recommendations."
-                />
-              }
-            />
+            <Route path="/planner" element={<PlannerPage />} />
             <Route path="/focus" element={<FocusPage />} />
             <Route
               path="/world"

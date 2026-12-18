@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AcceptTaskEstimationRequest,
+  AddTaskPrerequisiteRequest,
   CreateTaskRequest,
   DashboardData,
+  DependencyGraphData,
   ReviseRemainingEffortRequest,
+  TaskDependenciesDetailDto,
   TaskDto,
   TaskListData,
   TaskListQuery,
@@ -158,6 +161,48 @@ export function useReviseRemainingEffortMutation() {
         method: 'PATCH',
         body: JSON.stringify(data),
       }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useTaskDependenciesQuery(taskId: string | null) {
+  const status = useAuthStore((s) => s.status);
+  return useQuery({
+    queryKey: ['tasks', 'dependencies', taskId],
+    queryFn: () => apiRequest<TaskDependenciesDetailDto>(`/api/v1/tasks/${taskId}/dependencies`),
+    enabled: status === 'authenticated' && Boolean(taskId),
+  });
+}
+
+export function useDependencyGraphQuery() {
+  const status = useAuthStore((s) => s.status);
+  return useQuery({
+    queryKey: ['tasks', 'dependency-graph'],
+    queryFn: () => apiRequest<DependencyGraphData>('/api/v1/tasks/dependency-graph'),
+    enabled: status === 'authenticated',
+  });
+}
+
+export function useAddPrerequisiteMutation() {
+  const invalidate = useInvalidateTaskQueries();
+  return useMutation({
+    mutationFn: ({ taskId, data }: { taskId: string; data: AddTaskPrerequisiteRequest }) =>
+      apiRequest<TaskDependenciesDetailDto>(`/api/v1/tasks/${taskId}/dependencies`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRemovePrerequisiteMutation() {
+  const invalidate = useInvalidateTaskQueries();
+  return useMutation({
+    mutationFn: ({ taskId, prerequisiteTaskId }: { taskId: string; prerequisiteTaskId: string }) =>
+      apiRequest<TaskDependenciesDetailDto>(
+        `/api/v1/tasks/${taskId}/dependencies/${prerequisiteTaskId}`,
+        { method: 'DELETE' },
+      ),
     onSuccess: invalidate,
   });
 }

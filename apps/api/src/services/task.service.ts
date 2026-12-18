@@ -11,17 +11,20 @@ import type {
   UpdateTaskRequest,
 } from '@sowen/contracts';
 import {
+  analyzeTaskDependencies,
   buildUserEstimationBaseline,
   classifyDeadlineCondition,
   computeDashboardCounts,
   evaluateTaskEstimation,
   getCalendarDateKey,
   getTaskPriorityWeight,
+  type DependencyGraphTaskNode,
   type UserEstimationBaseline,
 } from '@sowen/domain';
 import { AppError } from '../errors/AppError.js';
 import { TaskModel, type TaskDocument } from '../models/Task.model.js';
 import { WorkSessionModel } from '../models/WorkSession.model.js';
+import { loadUserDependencyNodes } from './dependencies.service.js';
 import {
   computeSuggestedMinutesForTask,
   loadUserEstimationBaseline,
@@ -73,30 +76,34 @@ async function loadTaskEffortSecondsMap(
   return map;
 }
 
+export type TaskDtoSource = Pick<
+  TaskDocument,
+  | '_id'
+  | 'clientUuid'
+  | 'title'
+  | 'description'
+  | 'priority'
+  | 'category'
+  | 'status'
+  | 'dueAt'
+  | 'originalEstimateMinutes'
+  | 'adjustedEstimateMinutes'
+  | 'remainingEffortOverrideMinutes'
+  | 'estimationFeedbackStatus'
+  | 'dependsOnTaskIds'
+  | 'completedAt'
+  | 'version'
+  | 'createdAt'
+  | 'updatedAt'
+>;
+
 export function toTaskDto(
-  task: Pick<
-    TaskDocument,
-    | '_id'
-    | 'clientUuid'
-    | 'title'
-    | 'description'
-    | 'priority'
-    | 'category'
-    | 'status'
-    | 'dueAt'
-    | 'originalEstimateMinutes'
-    | 'adjustedEstimateMinutes'
-    | 'remainingEffortOverrideMinutes'
-    | 'estimationFeedbackStatus'
-    | 'completedAt'
-    | 'version'
-    | 'createdAt'
-    | 'updatedAt'
-  >,
+  task: TaskDtoSource,
   timeZone: string,
   now: Date,
   actualEffortSeconds: number = 0,
   baseline: UserEstimationBaseline = buildUserEstimationBaseline([]),
+  dependencyNodes: readonly DependencyGraphTaskNode[] = [],
 ): TaskDto {
   const estimation = evaluateTaskEstimation(
     {
@@ -111,8 +118,11 @@ export function toTaskDto(
     baseline,
   );
 
+  const taskIdStr = task._id.toString();
+  const depAnalysis = analyzeTaskDependencies(dependencyNodes, taskIdStr);
+
   return {
-    id: task._id.toString(),
+    id: taskIdStr,
     clientUuid: task.clientUuid,
     title: task.title,
     description: task.description,
@@ -125,11 +135,47 @@ export function toTaskDto(
     actualEffortSeconds,
     actualEffortMinutes: Math.round(actualEffortSeconds / 60),
     estimation,
+    dependencies: {
+      dependsOnTaskIds: (task.dependsOnTaskIds ?? []).map((id) => id.toString()),
+      isBlocked: depAnalysis.isBlocked,
+      isActionable: depAnalysis.isActionable,
+      blockingReasons: depAnalysis.blockingReasons,
+      downstreamCount: depAnalysis.downstreamImpactIds.length,
+    },
     completedAt: task.completedAt ? task.completedAt.toISOString() : null,
     version: task.version,
     createdAt: task.createdAt.toISOString(),
     updatedAt: task.updatedAt.toISOString(),
   };
+}
+
+async function mapTaskDtos(
+  userId: string,
+  timeZone: string,
+  docs: readonly TaskDtoSource[],
+  now: Date = new Date(),
+): Promise<TaskDto[]> {
+  if (docs.length === 0) {
+    return [];
+  }
+  const [effortMap, baseline, dependencyNodes] = await Promise.all([
+    loadTaskEffortSecondsMap(
+      userId,
+      docs.map((doc) => doc._id),
+    ),
+    loadUserEstimationBaseline(userId),
+    loadUserDependencyNodes(userId),
+  ]);
+  return docs.map((doc) =>
+    toTaskDto(
+      doc,
+      timeZone,
+      now,
+      effortMap.get(doc._id.toString()) ?? 0,
+      baseline,
+      dependencyNodes,
+    ),
+  );
 }
 
 function sortTasks(
@@ -185,8 +231,8 @@ export async function createTaskForUser(
       deletedAt: null,
     });
 
-    const baseline = await loadUserEstimationBaseline(userId);
-    return toTaskDto(created, timeZone, new Date(), 0, baseline);
+    const [dto] = await mapTaskDtos(userId, timeZone, [created]);
+    return dto!;
   } catch (err) {
     if (
       typeof err === 'object' &&
@@ -224,11 +270,8 @@ export async function getTaskForUser(
     });
   }
 
-  const [effortMap, baseline] = await Promise.all([
-    loadTaskEffortSecondsMap(userId, [task._id]),
-    loadUserEstimationBaseline(userId),
-  ]);
-  return toTaskDto(task, timeZone, new Date(), effortMap.get(task._id.toString()) ?? 0, baseline);
+  const [dto] = await mapTaskDtos(userId, timeZone, [task]);
+  return dto!;
 }
 
 export async function listTasksForUser(
@@ -258,17 +301,7 @@ export async function listTasksForUser(
 
   const docs = await TaskModel.find(filter).lean();
   const now = new Date();
-  const [effortMap, baseline] = await Promise.all([
-    loadTaskEffortSecondsMap(
-      userId,
-      docs.map((doc) => doc._id),
-    ),
-    loadUserEstimationBaseline(userId),
-  ]);
-
-  let mapped = docs.map((doc) =>
-    toTaskDto(doc, timeZone, now, effortMap.get(doc._id.toString()) ?? 0, baseline),
-  );
+  let mapped = await mapTaskDtos(userId, timeZone, docs, now);
 
   if (query.deadlineCondition) {
     mapped = mapped.filter((task) => task.deadlineCondition === query.deadlineCondition);
@@ -307,16 +340,7 @@ export async function getDashboardForUser(
     now,
   );
 
-  const [effortMap, baseline] = await Promise.all([
-    loadTaskEffortSecondsMap(
-      userId,
-      docs.map((doc) => doc._id),
-    ),
-    loadUserEstimationBaseline(userId),
-  ]);
-  const dtos = docs.map((doc) =>
-    toTaskDto(doc, timeZone, now, effortMap.get(doc._id.toString()) ?? 0, baseline),
-  );
+  const dtos = await mapTaskDtos(userId, timeZone, docs, now);
 
   const overdueTasks = sortTasks(
     dtos.filter((t) => t.deadlineCondition === 'overdue'),
@@ -410,11 +434,8 @@ export async function updateTaskForUser(
     });
   }
 
-  const [effortMap, baseline] = await Promise.all([
-    loadTaskEffortSecondsMap(userId, [updated._id]),
-    loadUserEstimationBaseline(userId),
-  ]);
-  return toTaskDto(updated, timeZone, new Date(), effortMap.get(updated._id.toString()) ?? 0, baseline);
+  const [dto] = await mapTaskDtos(userId, timeZone, [updated]);
+  return dto!;
 }
 
 async function transitionTaskStatus(
@@ -427,6 +448,18 @@ async function transitionTaskStatus(
   const objectId = assertValidTaskId(taskId);
   const ownerId = new Types.ObjectId(userId);
   const now = new Date();
+
+  if (targetStatus === 'completed') {
+    const dependencyNodes = await loadUserDependencyNodes(userId);
+    const analysis = analyzeTaskDependencies(dependencyNodes, taskId);
+    if (analysis.isBlocked) {
+      throw new AppError({
+        statusCode: 409,
+        code: 'CONFLICT',
+        message: `Task is blocked: ${analysis.blockingReasons[0] ?? 'unresolved prerequisites'}`,
+      });
+    }
+  }
 
   const filter: Record<string, unknown> = {
     _id: objectId,
@@ -475,11 +508,8 @@ async function transitionTaskStatus(
     });
   }
 
-  const [effortMap, baseline] = await Promise.all([
-    loadTaskEffortSecondsMap(userId, [updated._id]),
-    loadUserEstimationBaseline(userId),
-  ]);
-  return toTaskDto(updated, timeZone, now, effortMap.get(updated._id.toString()) ?? 0, baseline);
+  const [dto] = await mapTaskDtos(userId, timeZone, [updated], now);
+  return dto!;
 }
 
 export async function completeTaskForUser(
@@ -593,17 +623,8 @@ export async function acceptTaskEstimationForUser(
     throw new AppError({ statusCode: 404, code: 'NOT_FOUND', message: 'Task not found' });
   }
 
-  const [effortMap, baseline] = await Promise.all([
-    loadTaskEffortSecondsMap(userId, [updated._id]),
-    loadUserEstimationBaseline(userId),
-  ]);
-  return toTaskDto(
-    updated,
-    timeZone,
-    new Date(),
-    effortMap.get(updated._id.toString()) ?? 0,
-    baseline,
-  );
+  const [dto] = await mapTaskDtos(userId, timeZone, [updated]);
+  return dto!;
 }
 
 export async function dismissTaskEstimationForUser(
@@ -641,17 +662,8 @@ export async function dismissTaskEstimationForUser(
     throw new AppError({ statusCode: 404, code: 'NOT_FOUND', message: 'Task not found' });
   }
 
-  const [effortMap, baseline] = await Promise.all([
-    loadTaskEffortSecondsMap(userId, [updated._id]),
-    loadUserEstimationBaseline(userId),
-  ]);
-  return toTaskDto(
-    updated,
-    timeZone,
-    new Date(),
-    effortMap.get(updated._id.toString()) ?? 0,
-    baseline,
-  );
+  const [dto] = await mapTaskDtos(userId, timeZone, [updated]);
+  return dto!;
 }
 
 export async function reviseTaskRemainingEffortForUser(
@@ -688,15 +700,6 @@ export async function reviseTaskRemainingEffortForUser(
     throw new AppError({ statusCode: 404, code: 'NOT_FOUND', message: 'Task not found' });
   }
 
-  const [effortMap, baseline] = await Promise.all([
-    loadTaskEffortSecondsMap(userId, [updated._id]),
-    loadUserEstimationBaseline(userId),
-  ]);
-  return toTaskDto(
-    updated,
-    timeZone,
-    new Date(),
-    effortMap.get(updated._id.toString()) ?? 0,
-    baseline,
-  );
+  const [dto] = await mapTaskDtos(userId, timeZone, [updated]);
+  return dto!;
 }

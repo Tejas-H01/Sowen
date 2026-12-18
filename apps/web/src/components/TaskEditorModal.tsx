@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
+import { GitBranch, Plus, Trash2, X } from 'lucide-react';
 import {
   TASK_CATEGORIES,
   TASK_PRIORITIES,
@@ -9,6 +9,13 @@ import {
   type TaskPriority,
   type UpdateTaskRequest,
 } from '@sowen/contracts';
+import {
+  useAddPrerequisiteMutation,
+  useRemovePrerequisiteMutation,
+  useTaskDependenciesQuery,
+  useTasksListQuery,
+} from '../hooks/useTasks';
+import { ApiClientError } from '../lib/apiClient';
 import { fromDatetimeLocalValue, toDatetimeLocalValue } from '../lib/dateFormat';
 
 export interface TaskEditorModalProps {
@@ -39,6 +46,12 @@ export function TaskEditorModal({
     initialTask?.originalEstimateMinutes ? String(initialTask.originalEstimateMinutes) : '',
   );
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [selectedPrereqId, setSelectedPrereqId] = useState('');
+
+  const depsQuery = useTaskDependenciesQuery(mode === 'edit' && initialTask ? initialTask.id : null);
+  const allTasksQuery = useTasksListQuery({ limit: 100 });
+  const addPrereq = useAddPrerequisiteMutation();
+  const removePrereq = useRemovePrerequisiteMutation();
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -234,6 +247,97 @@ export function TaskEditorModal({
             </button>
           </div>
         </form>
+
+        {mode === 'edit' && initialTask && (
+          <div className="mt-5 border-t border-stone-200 pt-4">
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold text-stone-800 uppercase">
+              <GitBranch className="h-3.5 w-3.5 text-[#2f5d46]" aria-hidden="true" />
+              Prerequisites (Finish-to-Start)
+            </h3>
+
+            {addPrereq.error instanceof ApiClientError && (
+              <p role="alert" className="mt-2 text-xs text-red-700">
+                {addPrereq.error.message}
+              </p>
+            )}
+
+            {depsQuery.data && (
+              <div className="mt-2 space-y-2">
+                {depsQuery.data.directPrerequisites.length === 0 ? (
+                  <p className="text-xs text-stone-500">No prerequisites.</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {depsQuery.data.directPrerequisites.map((p) => (
+                      <li
+                        key={p.id}
+                        className="flex items-center justify-between rounded border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs"
+                      >
+                        <span className="truncate">
+                          {p.title}{' '}
+                          <span className="text-stone-500">
+                            ({p.isDeleted ? 'deleted — remove to unblock' : p.status})
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          disabled={removePrereq.isPending}
+                          onClick={() =>
+                            removePrereq.mutate({
+                              taskId: initialTask.id,
+                              prerequisiteTaskId: p.id,
+                            })
+                          }
+                          aria-label={`Remove prerequisite ${p.title}`}
+                          className="ml-2 text-stone-500 hover:text-red-700"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <div className="flex gap-2 pt-1">
+                  <select
+                    aria-label="Select prerequisite task"
+                    value={selectedPrereqId}
+                    onChange={(e) => setSelectedPrereqId(e.target.value)}
+                    className="flex-1 rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
+                  >
+                    <option value="">Add a prerequisite task…</option>
+                    {(allTasksQuery.data?.items ?? [])
+                      .filter(
+                        (t) =>
+                          t.id !== initialTask.id &&
+                          !depsQuery.data.directPrerequisites.some((p) => p.id === t.id),
+                      )
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.title} ({t.status})
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!selectedPrereqId || addPrereq.isPending}
+                    onClick={async () => {
+                      if (!selectedPrereqId) return;
+                      await addPrereq.mutateAsync({
+                        taskId: initialTask.id,
+                        data: { prerequisiteTaskId: selectedPrereqId },
+                      });
+                      setSelectedPrereqId('');
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#2f5d46] bg-[#eef4f0] px-3 py-1.5 text-xs font-medium text-[#234735] disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Add
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
