@@ -1,18 +1,24 @@
 import { Router, type RequestHandler } from 'express';
 import {
+  AcceptTaskEstimationRequestSchema,
   CreateTaskRequestSchema,
+  ReviseRemainingEffortRequestSchema,
   TaskListQuerySchema,
   TaskVersionInputSchema,
   UpdateTaskRequestSchema,
 } from '@sowen/contracts';
 import { AppError } from '../errors/AppError.js';
+import { getUserEstimationProfile } from '../services/estimation.service.js';
 import {
+  acceptTaskEstimationForUser,
   completeTaskForUser,
   createTaskForUser,
+  dismissTaskEstimationForUser,
   getDashboardForUser,
   getTaskForUser,
   listTasksForUser,
   reopenTaskForUser,
+  reviseTaskRemainingEffortForUser,
   softDeleteTaskForUser,
   updateTaskForUser,
 } from '../services/task.service.js';
@@ -36,6 +42,14 @@ export function createTasksRouter(deps: TasksRouterDeps): Router {
     }
     const dashboard = await getDashboardForUser(req.auth.userId, req.auth.timezone);
     sendSuccess(res, 200, dashboard);
+  });
+
+  router.get('/estimation-profile', async (req, res) => {
+    if (!req.auth) {
+      throw new AppError({ statusCode: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' });
+    }
+    const profile = await getUserEstimationProfile(req.auth.userId);
+    sendSuccess(res, 200, profile);
   });
 
   router.get('/', async (req, res) => {
@@ -106,6 +120,55 @@ export function createTasksRouter(deps: TasksRouterDeps): Router {
       req.auth.timezone,
       getParamId(req.params['id']),
       body.version,
+    );
+    sendSuccess(res, 200, { task });
+  });
+
+  router.post('/:id/estimation/accept', async (req, res) => {
+    if (!req.auth) {
+      throw new AppError({ statusCode: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' });
+    }
+    const input = AcceptTaskEstimationRequestSchema.parse(req.body);
+    const task = await acceptTaskEstimationForUser(
+      req.auth.userId,
+      req.auth.timezone,
+      getParamId(req.params['id']),
+      input,
+    );
+    sendSuccess(res, 200, { task });
+  });
+
+  router.post('/:id/estimation/dismiss', async (req, res) => {
+    if (!req.auth) {
+      throw new AppError({ statusCode: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' });
+    }
+    const input = TaskVersionInputSchema.parse(req.body);
+    if (input.version === undefined) {
+      throw new AppError({
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        message: 'Task version is required',
+      });
+    }
+    const task = await dismissTaskEstimationForUser(
+      req.auth.userId,
+      req.auth.timezone,
+      getParamId(req.params['id']),
+      input.version,
+    );
+    sendSuccess(res, 200, { task });
+  });
+
+  router.patch('/:id/remaining-effort', async (req, res) => {
+    if (!req.auth) {
+      throw new AppError({ statusCode: 401, code: 'UNAUTHORIZED', message: 'Unauthorized' });
+    }
+    const input = ReviseRemainingEffortRequestSchema.parse(req.body);
+    const task = await reviseTaskRemainingEffortForUser(
+      req.auth.userId,
+      req.auth.timezone,
+      getParamId(req.params['id']),
+      input,
     );
     sendSuccess(res, 200, { task });
   });

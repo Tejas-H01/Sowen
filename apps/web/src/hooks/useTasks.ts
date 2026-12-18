@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  AcceptTaskEstimationRequest,
   CreateTaskRequest,
   DashboardData,
+  ReviseRemainingEffortRequest,
   TaskDto,
   TaskListData,
   TaskListQuery,
   UpdateTaskRequest,
+  UserEstimationProfileDto,
 } from '@sowen/contracts';
 import { apiRequest } from '../lib/apiClient';
 import { useAuthStore } from '../stores/authStore';
@@ -109,6 +112,51 @@ export function useDeleteTaskMutation() {
       apiRequest<{ deletedId: string }>(`/api/v1/tasks/${id}`, {
         method: 'DELETE',
         body: JSON.stringify({ version }),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useEstimationProfileQuery() {
+  const status = useAuthStore((s) => s.status);
+  return useQuery({
+    queryKey: ['tasks', 'estimation-profile'],
+    queryFn: () => apiRequest<UserEstimationProfileDto>('/api/v1/tasks/estimation-profile'),
+    enabled: status === 'authenticated',
+  });
+}
+
+export function useAcceptEstimationMutation() {
+  const invalidate = useInvalidateTaskQueries();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: AcceptTaskEstimationRequest }) =>
+      apiRequest<{ task: TaskDto }>(`/api/v1/tasks/${id}/estimation/accept`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDismissEstimationMutation() {
+  const invalidate = useInvalidateTaskQueries();
+  return useMutation({
+    mutationFn: ({ id, version }: { id: string; version: number }) =>
+      apiRequest<{ task: TaskDto }>(`/api/v1/tasks/${id}/estimation/dismiss`, {
+        method: 'POST',
+        body: JSON.stringify({ version }),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useReviseRemainingEffortMutation() {
+  const invalidate = useInvalidateTaskQueries();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: ReviseRemainingEffortRequest }) =>
+      apiRequest<{ task: TaskDto }>(`/api/v1/tasks/${id}/remaining-effort`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
       }),
     onSuccess: invalidate,
   });

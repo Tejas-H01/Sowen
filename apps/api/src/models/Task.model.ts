@@ -1,8 +1,10 @@
 import mongoose, { Schema, type Document, type Model, type Types } from 'mongoose';
 import {
+  ESTIMATION_FEEDBACK_STATUSES,
   TASK_CATEGORIES,
   TASK_PRIORITIES,
   TASK_STATUSES,
+  type EstimationFeedbackStatus,
   type TaskCategory,
   type TaskPriority,
   type TaskStatus,
@@ -18,6 +20,9 @@ export interface TaskDocument extends Document {
   status: TaskStatus;
   dueAt: Date | null;
   originalEstimateMinutes: number | null;
+  adjustedEstimateMinutes: number | null;
+  remainingEffortOverrideMinutes: number | null;
+  estimationFeedbackStatus: EstimationFeedbackStatus;
   completedAt: Date | null;
   version: number;
   deletedAt: Date | null;
@@ -71,6 +76,20 @@ const taskSchema = new Schema<TaskDocument>(
     originalEstimateMinutes: {
       type: Number,
       default: null,
+    },
+    adjustedEstimateMinutes: {
+      type: Number,
+      default: null,
+    },
+    remainingEffortOverrideMinutes: {
+      type: Number,
+      default: null,
+    },
+    estimationFeedbackStatus: {
+      type: String,
+      enum: ESTIMATION_FEEDBACK_STATUSES,
+      required: true,
+      default: 'none',
     },
     completedAt: {
       type: Date,

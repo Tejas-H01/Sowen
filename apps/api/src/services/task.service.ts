@@ -1,22 +1,31 @@
 import { randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
 import type {
+  AcceptTaskEstimationRequest,
   CreateTaskRequest,
   DashboardData,
+  ReviseRemainingEffortRequest,
   TaskDto,
   TaskListData,
   TaskListQuery,
   UpdateTaskRequest,
 } from '@sowen/contracts';
 import {
+  buildUserEstimationBaseline,
   classifyDeadlineCondition,
   computeDashboardCounts,
+  evaluateTaskEstimation,
   getCalendarDateKey,
   getTaskPriorityWeight,
+  type UserEstimationBaseline,
 } from '@sowen/domain';
 import { AppError } from '../errors/AppError.js';
 import { TaskModel, type TaskDocument } from '../models/Task.model.js';
 import { WorkSessionModel } from '../models/WorkSession.model.js';
+import {
+  computeSuggestedMinutesForTask,
+  loadUserEstimationBaseline,
+} from './estimation.service.js';
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -76,6 +85,9 @@ export function toTaskDto(
     | 'status'
     | 'dueAt'
     | 'originalEstimateMinutes'
+    | 'adjustedEstimateMinutes'
+    | 'remainingEffortOverrideMinutes'
+    | 'estimationFeedbackStatus'
     | 'completedAt'
     | 'version'
     | 'createdAt'
@@ -84,7 +96,21 @@ export function toTaskDto(
   timeZone: string,
   now: Date,
   actualEffortSeconds: number = 0,
+  baseline: UserEstimationBaseline = buildUserEstimationBaseline([]),
 ): TaskDto {
+  const estimation = evaluateTaskEstimation(
+    {
+      category: task.category,
+      status: task.status,
+      originalEstimateMinutes: task.originalEstimateMinutes,
+      acceptedEstimateMinutes: task.adjustedEstimateMinutes ?? null,
+      remainingEffortOverrideMinutes: task.remainingEffortOverrideMinutes ?? null,
+      feedbackStatus: task.estimationFeedbackStatus ?? 'none',
+      actualEffortSeconds,
+    },
+    baseline,
+  );
+
   return {
     id: task._id.toString(),
     clientUuid: task.clientUuid,
@@ -98,6 +124,7 @@ export function toTaskDto(
     originalEstimateMinutes: task.originalEstimateMinutes,
     actualEffortSeconds,
     actualEffortMinutes: Math.round(actualEffortSeconds / 60),
+    estimation,
     completedAt: task.completedAt ? task.completedAt.toISOString() : null,
     version: task.version,
     createdAt: task.createdAt.toISOString(),
@@ -158,7 +185,8 @@ export async function createTaskForUser(
       deletedAt: null,
     });
 
-    return toTaskDto(created, timeZone, new Date());
+    const baseline = await loadUserEstimationBaseline(userId);
+    return toTaskDto(created, timeZone, new Date(), 0, baseline);
   } catch (err) {
     if (
       typeof err === 'object' &&
@@ -196,8 +224,11 @@ export async function getTaskForUser(
     });
   }
 
-  const effortMap = await loadTaskEffortSecondsMap(userId, [task._id]);
-  return toTaskDto(task, timeZone, new Date(), effortMap.get(task._id.toString()) ?? 0);
+  const [effortMap, baseline] = await Promise.all([
+    loadTaskEffortSecondsMap(userId, [task._id]),
+    loadUserEstimationBaseline(userId),
+  ]);
+  return toTaskDto(task, timeZone, new Date(), effortMap.get(task._id.toString()) ?? 0, baseline);
 }
 
 export async function listTasksForUser(
@@ -227,13 +258,16 @@ export async function listTasksForUser(
 
   const docs = await TaskModel.find(filter).lean();
   const now = new Date();
-  const effortMap = await loadTaskEffortSecondsMap(
-    userId,
-    docs.map((doc) => doc._id),
-  );
+  const [effortMap, baseline] = await Promise.all([
+    loadTaskEffortSecondsMap(
+      userId,
+      docs.map((doc) => doc._id),
+    ),
+    loadUserEstimationBaseline(userId),
+  ]);
 
   let mapped = docs.map((doc) =>
-    toTaskDto(doc, timeZone, now, effortMap.get(doc._id.toString()) ?? 0),
+    toTaskDto(doc, timeZone, now, effortMap.get(doc._id.toString()) ?? 0, baseline),
   );
 
   if (query.deadlineCondition) {
@@ -273,12 +307,15 @@ export async function getDashboardForUser(
     now,
   );
 
-  const effortMap = await loadTaskEffortSecondsMap(
-    userId,
-    docs.map((doc) => doc._id),
-  );
+  const [effortMap, baseline] = await Promise.all([
+    loadTaskEffortSecondsMap(
+      userId,
+      docs.map((doc) => doc._id),
+    ),
+    loadUserEstimationBaseline(userId),
+  ]);
   const dtos = docs.map((doc) =>
-    toTaskDto(doc, timeZone, now, effortMap.get(doc._id.toString()) ?? 0),
+    toTaskDto(doc, timeZone, now, effortMap.get(doc._id.toString()) ?? 0, baseline),
   );
 
   const overdueTasks = sortTasks(
@@ -330,6 +367,9 @@ export async function updateTaskForUser(
   if (input.dueAt !== undefined) setFields['dueAt'] = input.dueAt ? new Date(input.dueAt) : null;
   if (input.originalEstimateMinutes !== undefined) {
     setFields['originalEstimateMinutes'] = input.originalEstimateMinutes;
+    setFields['adjustedEstimateMinutes'] = null;
+    setFields['estimationFeedbackStatus'] = 'none';
+    setFields['remainingEffortOverrideMinutes'] = null;
   }
 
   const updated = await TaskModel.findOneAndUpdate(
@@ -370,8 +410,11 @@ export async function updateTaskForUser(
     });
   }
 
-  const effortMap = await loadTaskEffortSecondsMap(userId, [updated._id]);
-  return toTaskDto(updated, timeZone, new Date(), effortMap.get(updated._id.toString()) ?? 0);
+  const [effortMap, baseline] = await Promise.all([
+    loadTaskEffortSecondsMap(userId, [updated._id]),
+    loadUserEstimationBaseline(userId),
+  ]);
+  return toTaskDto(updated, timeZone, new Date(), effortMap.get(updated._id.toString()) ?? 0, baseline);
 }
 
 async function transitionTaskStatus(
@@ -432,8 +475,11 @@ async function transitionTaskStatus(
     });
   }
 
-  const effortMap = await loadTaskEffortSecondsMap(userId, [updated._id]);
-  return toTaskDto(updated, timeZone, now, effortMap.get(updated._id.toString()) ?? 0);
+  const [effortMap, baseline] = await Promise.all([
+    loadTaskEffortSecondsMap(userId, [updated._id]),
+    loadUserEstimationBaseline(userId),
+  ]);
+  return toTaskDto(updated, timeZone, now, effortMap.get(updated._id.toString()) ?? 0, baseline);
 }
 
 export async function completeTaskForUser(
@@ -507,4 +553,150 @@ export async function softDeleteTaskForUser(
   }
 
   return { deletedId: deleted._id.toString() };
+}
+
+export async function acceptTaskEstimationForUser(
+  userId: string,
+  timeZone: string,
+  taskId: string,
+  input: AcceptTaskEstimationRequest,
+): Promise<TaskDto> {
+  const objectId = assertValidTaskId(taskId);
+  const ownerId = new Types.ObjectId(userId);
+  const { suggestedMinutes } = await computeSuggestedMinutesForTask(userId, taskId);
+  const acceptedMinutes = input.acceptedMinutes ?? suggestedMinutes;
+
+  const updated = await TaskModel.findOneAndUpdate(
+    { _id: objectId, userId: ownerId, deletedAt: null, version: input.version },
+    {
+      $set: {
+        adjustedEstimateMinutes: acceptedMinutes,
+        estimationFeedbackStatus: 'accepted',
+        remainingEffortOverrideMinutes: null,
+      },
+      $inc: { version: 1 },
+    },
+    { returnDocument: 'after' },
+  ).lean();
+
+  if (!updated) {
+    const existing = await TaskModel.findOne({ _id: objectId, userId: ownerId, deletedAt: null })
+      .select('_id')
+      .lean();
+    if (existing) {
+      throw new AppError({
+        statusCode: 409,
+        code: 'CONFLICT',
+        message: 'Task version conflict; please refresh and retry',
+      });
+    }
+    throw new AppError({ statusCode: 404, code: 'NOT_FOUND', message: 'Task not found' });
+  }
+
+  const [effortMap, baseline] = await Promise.all([
+    loadTaskEffortSecondsMap(userId, [updated._id]),
+    loadUserEstimationBaseline(userId),
+  ]);
+  return toTaskDto(
+    updated,
+    timeZone,
+    new Date(),
+    effortMap.get(updated._id.toString()) ?? 0,
+    baseline,
+  );
+}
+
+export async function dismissTaskEstimationForUser(
+  userId: string,
+  timeZone: string,
+  taskId: string,
+  version: number,
+): Promise<TaskDto> {
+  const objectId = assertValidTaskId(taskId);
+  const ownerId = new Types.ObjectId(userId);
+
+  const updated = await TaskModel.findOneAndUpdate(
+    { _id: objectId, userId: ownerId, deletedAt: null, version },
+    {
+      $set: {
+        adjustedEstimateMinutes: null,
+        estimationFeedbackStatus: 'dismissed',
+      },
+      $inc: { version: 1 },
+    },
+    { returnDocument: 'after' },
+  ).lean();
+
+  if (!updated) {
+    const existing = await TaskModel.findOne({ _id: objectId, userId: ownerId, deletedAt: null })
+      .select('_id')
+      .lean();
+    if (existing) {
+      throw new AppError({
+        statusCode: 409,
+        code: 'CONFLICT',
+        message: 'Task version conflict; please refresh and retry',
+      });
+    }
+    throw new AppError({ statusCode: 404, code: 'NOT_FOUND', message: 'Task not found' });
+  }
+
+  const [effortMap, baseline] = await Promise.all([
+    loadTaskEffortSecondsMap(userId, [updated._id]),
+    loadUserEstimationBaseline(userId),
+  ]);
+  return toTaskDto(
+    updated,
+    timeZone,
+    new Date(),
+    effortMap.get(updated._id.toString()) ?? 0,
+    baseline,
+  );
+}
+
+export async function reviseTaskRemainingEffortForUser(
+  userId: string,
+  timeZone: string,
+  taskId: string,
+  input: ReviseRemainingEffortRequest,
+): Promise<TaskDto> {
+  const objectId = assertValidTaskId(taskId);
+  const ownerId = new Types.ObjectId(userId);
+
+  const updated = await TaskModel.findOneAndUpdate(
+    { _id: objectId, userId: ownerId, deletedAt: null, version: input.version },
+    {
+      $set: {
+        remainingEffortOverrideMinutes: input.remainingEffortMinutes,
+      },
+      $inc: { version: 1 },
+    },
+    { returnDocument: 'after' },
+  ).lean();
+
+  if (!updated) {
+    const existing = await TaskModel.findOne({ _id: objectId, userId: ownerId, deletedAt: null })
+      .select('_id')
+      .lean();
+    if (existing) {
+      throw new AppError({
+        statusCode: 409,
+        code: 'CONFLICT',
+        message: 'Task version conflict; please refresh and retry',
+      });
+    }
+    throw new AppError({ statusCode: 404, code: 'NOT_FOUND', message: 'Task not found' });
+  }
+
+  const [effortMap, baseline] = await Promise.all([
+    loadTaskEffortSecondsMap(userId, [updated._id]),
+    loadUserEstimationBaseline(userId),
+  ]);
+  return toTaskDto(
+    updated,
+    timeZone,
+    new Date(),
+    effortMap.get(updated._id.toString()) ?? 0,
+    baseline,
+  );
 }

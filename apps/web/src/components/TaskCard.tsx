@@ -1,7 +1,12 @@
 import { useState } from 'react';
-import { Calendar, Check, Clock, Pencil, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { Calendar, Check, Clock, Pencil, Play, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { TaskDto } from '@sowen/contracts';
+import {
+  useAcceptEstimationMutation,
+  useDismissEstimationMutation,
+  useReviseRemainingEffortMutation,
+} from '../hooks/useTasks';
 import { formatDateTimeInTimezone, formatEffortHuman } from '../lib/dateFormat';
 import { CategoryBadge, DeadlineBadge, PriorityBadge } from './TaskBadges';
 
@@ -25,7 +30,28 @@ export function TaskCard({
   isBusy = false,
 }: TaskCardProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [showEstimationDetails, setShowEstimationDetails] = useState(false);
+  const [revisingRemaining, setRevisingRemaining] = useState(false);
+  const [remainingInput, setRemainingInput] = useState('');
   const isCompleted = task.status === 'completed';
+
+  const acceptEstimation = useAcceptEstimationMutation();
+  const dismissEstimation = useDismissEstimationMutation();
+  const reviseRemaining = useReviseRemainingEffortMutation();
+
+  const { estimation } = task;
+  const hasCalibrationSuggestion =
+    !isCompleted &&
+    estimation.originalEstimateMinutes !== null &&
+    estimation.suggestedAdjustedMinutes !== null &&
+    estimation.suggestedAdjustedMinutes !== estimation.originalEstimateMinutes &&
+    estimation.feedbackStatus === 'none';
+
+  const actionBusy =
+    isBusy ||
+    acceptEstimation.isPending ||
+    dismissEstimation.isPending ||
+    reviseRemaining.isPending;
 
   return (
     <article
@@ -77,18 +103,139 @@ export function TaskCard({
               )}
 
               {task.originalEstimateMinutes !== null && (
-                <span className="inline-flex items-center gap-1 text-xs text-stone-500">
-                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => setShowEstimationDetails((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5 text-xs text-stone-700 hover:border-stone-300"
+                  title={estimation.explanation}
+                >
+                  <Clock className="h-3 w-3" aria-hidden="true" />
                   {task.originalEstimateMinutes}m est
-                </span>
+                  {estimation.effectiveEstimateMinutes !== null &&
+                  estimation.effectiveEstimateMinutes !== task.originalEstimateMinutes
+                    ? ` → ~${estimation.effectiveEstimateMinutes}m`
+                    : ''}
+                </button>
               )}
 
               {(task.actualEffortSeconds > 0 || task.originalEstimateMinutes !== null) && (
                 <span className="inline-flex items-center gap-1 text-xs text-[#2f5d46]">
                   {formatEffortHuman(task.actualEffortSeconds)} logged
+                  {!isCompleted && estimation.remainingEffortMinutes !== null
+                    ? ` · ${estimation.remainingEffortMinutes}m left`
+                    : ''}
+                </span>
+              )}
+
+              {estimation.isOverEstimate && (
+                <span className="inline-flex items-center rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">
+                  Over estimate
                 </span>
               )}
             </div>
+
+            {hasCalibrationSuggestion && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#d6e5dc] bg-[#f4f8f5] px-2.5 py-1.5 text-xs text-stone-700">
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-[#2f5d46]" aria-hidden="true" />
+                  Suggested: <strong>{estimation.suggestedAdjustedMinutes}m</strong> (
+                  {estimation.confidence} confidence, {estimation.sampleCount} samples)
+                </span>
+                <span className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() =>
+                      acceptEstimation.mutate({
+                        id: task.id,
+                        data: { version: task.version },
+                      })
+                    }
+                    className="font-medium text-[#2f5d46] hover:underline"
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() =>
+                      dismissEstimation.mutate({
+                        id: task.id,
+                        version: task.version,
+                      })
+                    }
+                    className="text-stone-500 hover:underline"
+                  >
+                    Dismiss
+                  </button>
+                </span>
+              </div>
+            )}
+
+            {(showEstimationDetails || estimation.isOverEstimate) && (
+              <div className="mt-2 space-y-1.5 rounded-md border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs text-stone-600">
+                <p>{estimation.explanation}</p>
+                <p className="text-[11px] text-stone-500">
+                  Confidence: {estimation.confidence} · Samples: {estimation.sampleCount} · Basis:{' '}
+                  {estimation.basis.replace('_', ' ')}
+                </p>
+                {!isCompleted && estimation.originalEstimateMinutes !== null && (
+                  <div className="pt-1">
+                    {!revisingRemaining ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRemainingInput(String(estimation.remainingEffortMinutes ?? 15));
+                          setRevisingRemaining(true);
+                        }}
+                        className="font-medium text-[#2f5d46] hover:underline"
+                      >
+                        Revise remaining effort
+                      </button>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label htmlFor={`rem-${task.id}`} className="text-[11px] text-stone-700">
+                          Remaining (min):
+                        </label>
+                        <input
+                          id={`rem-${task.id}`}
+                          type="number"
+                          min={0}
+                          max={10080}
+                          value={remainingInput}
+                          onChange={(e) => setRemainingInput(e.target.value)}
+                          className="w-20 rounded border border-stone-300 bg-white px-2 py-0.5 text-xs"
+                        />
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={async () => {
+                            const val = Number(remainingInput);
+                            if (Number.isInteger(val) && val >= 0) {
+                              await reviseRemaining.mutateAsync({
+                                id: task.id,
+                                data: { version: task.version, remainingEffortMinutes: val },
+                              });
+                              setRevisingRemaining(false);
+                            }
+                          }}
+                          className="rounded bg-[#2f5d46] px-2 py-0.5 text-[11px] font-medium text-white"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRevisingRemaining(false)}
+                          className="text-[11px] text-stone-500 hover:underline"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

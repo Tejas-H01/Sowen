@@ -6,6 +6,7 @@ import {
   TaskStatusSchema,
   UuidSchema,
 } from './common.js';
+import { TaskEstimationDtoSchema } from './estimation.js';
 
 export const TaskTitleSchema = z
   .string()
@@ -95,6 +96,7 @@ export const TaskDtoSchema = z.object({
   originalEstimateMinutes: z.number().int().nullable(),
   actualEffortSeconds: z.number().int().min(0),
   actualEffortMinutes: z.number().int().min(0),
+  estimation: TaskEstimationDtoSchema,
   completedAt: z.iso.datetime().nullable(),
   version: z.number().int().min(1),
   createdAt: z.iso.datetime(),
