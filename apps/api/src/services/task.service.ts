@@ -16,6 +16,7 @@ import {
 } from '@sowen/domain';
 import { AppError } from '../errors/AppError.js';
 import { TaskModel, type TaskDocument } from '../models/Task.model.js';
+import { WorkSessionModel } from '../models/WorkSession.model.js';
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -30,6 +31,37 @@ function assertValidTaskId(taskId: string): Types.ObjectId {
     });
   }
   return new Types.ObjectId(taskId);
+}
+
+async function loadTaskEffortSecondsMap(
+  userId: string,
+  taskIds: Types.ObjectId[],
+): Promise<Map<string, number>> {
+  if (taskIds.length === 0) {
+    return new Map();
+  }
+
+  const rows = await WorkSessionModel.aggregate<{ _id: Types.ObjectId; totalSeconds: number }>([
+    {
+      $match: {
+        userId: new Types.ObjectId(userId),
+        taskId: { $in: taskIds },
+        status: 'completed',
+      },
+    },
+    {
+      $group: {
+        _id: '$taskId',
+        totalSeconds: { $sum: '$actualEffortSeconds' },
+      },
+    },
+  ]);
+
+  const map = new Map<string, number>();
+  for (const row of rows) {
+    map.set(row._id.toString(), row.totalSeconds);
+  }
+  return map;
 }
 
 export function toTaskDto(
@@ -51,6 +83,7 @@ export function toTaskDto(
   >,
   timeZone: string,
   now: Date,
+  actualEffortSeconds: number = 0,
 ): TaskDto {
   return {
     id: task._id.toString(),
@@ -63,6 +96,8 @@ export function toTaskDto(
     deadlineCondition: classifyDeadlineCondition(task.dueAt, task.status, timeZone, now),
     dueAt: task.dueAt ? task.dueAt.toISOString() : null,
     originalEstimateMinutes: task.originalEstimateMinutes,
+    actualEffortSeconds,
+    actualEffortMinutes: Math.round(actualEffortSeconds / 60),
     completedAt: task.completedAt ? task.completedAt.toISOString() : null,
     version: task.version,
     createdAt: task.createdAt.toISOString(),
@@ -161,7 +196,8 @@ export async function getTaskForUser(
     });
   }
 
-  return toTaskDto(task, timeZone, new Date());
+  const effortMap = await loadTaskEffortSecondsMap(userId, [task._id]);
+  return toTaskDto(task, timeZone, new Date(), effortMap.get(task._id.toString()) ?? 0);
 }
 
 export async function listTasksForUser(
@@ -191,8 +227,14 @@ export async function listTasksForUser(
 
   const docs = await TaskModel.find(filter).lean();
   const now = new Date();
+  const effortMap = await loadTaskEffortSecondsMap(
+    userId,
+    docs.map((doc) => doc._id),
+  );
 
-  let mapped = docs.map((doc) => toTaskDto(doc, timeZone, now));
+  let mapped = docs.map((doc) =>
+    toTaskDto(doc, timeZone, now, effortMap.get(doc._id.toString()) ?? 0),
+  );
 
   if (query.deadlineCondition) {
     mapped = mapped.filter((task) => task.deadlineCondition === query.deadlineCondition);
@@ -231,7 +273,13 @@ export async function getDashboardForUser(
     now,
   );
 
-  const dtos = docs.map((doc) => toTaskDto(doc, timeZone, now));
+  const effortMap = await loadTaskEffortSecondsMap(
+    userId,
+    docs.map((doc) => doc._id),
+  );
+  const dtos = docs.map((doc) =>
+    toTaskDto(doc, timeZone, now, effortMap.get(doc._id.toString()) ?? 0),
+  );
 
   const overdueTasks = sortTasks(
     dtos.filter((t) => t.deadlineCondition === 'overdue'),
@@ -322,7 +370,8 @@ export async function updateTaskForUser(
     });
   }
 
-  return toTaskDto(updated, timeZone, new Date());
+  const effortMap = await loadTaskEffortSecondsMap(userId, [updated._id]);
+  return toTaskDto(updated, timeZone, new Date(), effortMap.get(updated._id.toString()) ?? 0);
 }
 
 async function transitionTaskStatus(
@@ -383,7 +432,8 @@ async function transitionTaskStatus(
     });
   }
 
-  return toTaskDto(updated, timeZone, now);
+  const effortMap = await loadTaskEffortSecondsMap(userId, [updated._id]);
+  return toTaskDto(updated, timeZone, now, effortMap.get(updated._id.toString()) ?? 0);
 }
 
 export async function completeTaskForUser(

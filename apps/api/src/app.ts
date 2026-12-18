@@ -14,6 +14,7 @@ import { notFoundHandler } from './middleware/notFound.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
 import { sanitizeBodyMiddleware } from './middleware/sanitize.js';
 import { createAuthRouter } from './routes/auth.routes.js';
+import { createFocusRouter } from './routes/focus.routes.js';
 import { createSystemRouter } from './routes/system.routes.js';
 import { createTasksRouter } from './routes/tasks.routes.js';
 import { createUsersRouter } from './routes/users.routes.js';
@@ -137,6 +138,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   );
 
   app.use('/api/v1/tasks', createTasksRouter({ requireAuth }));
+  app.use('/api/v1/focus-sessions', createFocusRouter({ requireAuth }));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

@@ -93,6 +93,8 @@ export const TaskDtoSchema = z.object({
   deadlineCondition: DeadlineConditionSchema,
   dueAt: z.iso.datetime().nullable(),
   originalEstimateMinutes: z.number().int().nullable(),
+  actualEffortSeconds: z.number().int().min(0),
+  actualEffortMinutes: z.number().int().min(0),
   completedAt: z.iso.datetime().nullable(),
   version: z.number().int().min(1),
   createdAt: z.iso.datetime(),
