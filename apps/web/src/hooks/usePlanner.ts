@@ -2,7 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AvailabilityExceptionDto,
   AvailabilityPolicyDto,
+  BatchCreatePlannedBlocksRequest,
   CreateAvailabilityExceptionRequest,
+  CreatePlannedBlockRequest,
+  PlannedBlockDto,
+  SuggestedScheduleData,
+  TaskRecommendationDto,
   UpdateAvailabilityPolicyRequest,
   WorkloadFeasibilityReportDto,
 } from '@sowen/contracts';
@@ -77,6 +82,80 @@ export function useDeleteAvailabilityExceptionMutation() {
   return useMutation({
     mutationFn: (id: string) =>
       apiRequest<{ deletedId: string }>(`/api/v1/availability/exceptions/${id}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRecommendationsQuery() {
+  const status = useAuthStore((s) => s.status);
+  return useQuery({
+    queryKey: ['planner', 'recommendations'],
+    queryFn: () =>
+      apiRequest<{ recommendations: TaskRecommendationDto[] }>('/api/v1/planner/recommendations'),
+    enabled: status === 'authenticated',
+  });
+}
+
+export function useSuggestedScheduleQuery(horizonDays: number = 7) {
+  const status = useAuthStore((s) => s.status);
+  return useQuery({
+    queryKey: ['planner', 'schedule-suggest', horizonDays],
+    queryFn: () =>
+      apiRequest<SuggestedScheduleData>(
+        `/api/v1/planner/schedule/suggest?horizonDays=${horizonDays}`,
+      ),
+    enabled: status === 'authenticated',
+  });
+}
+
+export function useApprovedBlocksQuery() {
+  const status = useAuthStore((s) => s.status);
+  return useQuery({
+    queryKey: ['planner', 'blocks'],
+    queryFn: () => apiRequest<{ blocks: PlannedBlockDto[] }>('/api/v1/planner/blocks'),
+    enabled: status === 'authenticated',
+  });
+}
+
+export function useApproveBlockMutation() {
+  const invalidate = useInvalidatePlanner();
+  return useMutation({
+    mutationFn: (input: CreatePlannedBlockRequest) =>
+      apiRequest<{ block: PlannedBlockDto }>('/api/v1/planner/blocks', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...input,
+          clientUuid: input.clientUuid ?? crypto.randomUUID(),
+        }),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useApproveScheduleBatchMutation() {
+  const invalidate = useInvalidatePlanner();
+  return useMutation({
+    mutationFn: (input: BatchCreatePlannedBlocksRequest) =>
+      apiRequest<{ blocks: PlannedBlockDto[] }>('/api/v1/planner/blocks/batch', {
+        method: 'POST',
+        body: JSON.stringify({
+          blocks: input.blocks.map((b) => ({
+            ...b,
+            clientUuid: b.clientUuid ?? crypto.randomUUID(),
+          })),
+        }),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteApprovedBlockMutation() {
+  const invalidate = useInvalidatePlanner();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiRequest<{ deletedId: string }>(`/api/v1/planner/blocks/${id}`, {
         method: 'DELETE',
       }),
     onSuccess: invalidate,

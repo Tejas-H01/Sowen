@@ -16,6 +16,7 @@ import { sanitizeBodyMiddleware } from './middleware/sanitize.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 import { createAvailabilityRouter } from './routes/availability.routes.js';
 import { createFocusRouter } from './routes/focus.routes.js';
+import { createPlannerRouter } from './routes/planner.routes.js';
 import { createSystemRouter } from './routes/system.routes.js';
 import { createTasksRouter } from './routes/tasks.routes.js';
 import { createUsersRouter } from './routes/users.routes.js';
@@ -141,6 +142,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/tasks', createTasksRouter({ requireAuth }));
   app.use('/api/v1/focus-sessions', createFocusRouter({ requireAuth }));
   app.use('/api/v1/availability', createAvailabilityRouter({ requireAuth }));
+  app.use('/api/v1/planner', createPlannerRouter({ requireAuth }));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

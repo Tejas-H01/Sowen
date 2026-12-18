@@ -1,12 +1,29 @@
 import { useState, type FormEvent } from 'react';
-import { AlertTriangle, ArrowRight, CalendarClock, GitBranch, Lock, Plus, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CalendarClock,
+  Check,
+  GitBranch,
+  Lock,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import type { AvailabilityPolicyDto } from '@sowen/contracts';
 import {
+  useApproveBlockMutation,
+  useApproveScheduleBatchMutation,
+  useApprovedBlocksQuery,
   useAvailabilityExceptionsQuery,
   useAvailabilityPolicyQuery,
   useCreateAvailabilityExceptionMutation,
+  useDeleteApprovedBlockMutation,
   useDeleteAvailabilityExceptionMutation,
   useFeasibilityQuery,
+  useRecommendationsQuery,
+  useSuggestedScheduleQuery,
   useUpdateAvailabilityPolicyMutation,
 } from '../hooks/usePlanner';
 import {
@@ -15,11 +32,14 @@ import {
   useTasksListQuery,
 } from '../hooks/useTasks';
 import { ApiClientError } from '../lib/apiClient';
-import { formatEffortHuman } from '../lib/dateFormat';
+import { formatDateTimeInTimezone, formatEffortHuman } from '../lib/dateFormat';
+import { useAuthStore } from '../stores/authStore';
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
 export function PlannerPage() {
+  const user = useAuthStore((s) => s.user);
+  const timezone = user?.timezone ?? 'UTC';
   const graphQuery = useDependencyGraphQuery();
   const tasksQuery = useTasksListQuery({ limit: 100 });
   const removePrereq = useRemovePrerequisiteMutation();
@@ -27,10 +47,16 @@ export function PlannerPage() {
   const policyQuery = useAvailabilityPolicyQuery();
   const exceptionsQuery = useAvailabilityExceptionsQuery();
   const feasibilityQuery = useFeasibilityQuery(14);
+  const recommendationsQuery = useRecommendationsQuery();
+  const suggestedScheduleQuery = useSuggestedScheduleQuery(7);
+  const approvedBlocksQuery = useApprovedBlocksQuery();
 
   const updatePolicy = useUpdateAvailabilityPolicyMutation();
   const createException = useCreateAvailabilityExceptionMutation();
   const deleteException = useDeleteAvailabilityExceptionMutation();
+  const approveBlock = useApproveBlockMutation();
+  const approveBatch = useApproveScheduleBatchMutation();
+  const deleteBlock = useDeleteApprovedBlockMutation();
 
   const [policyDraft, setPolicyDraft] = useState<AvailabilityPolicyDto | null>(null);
   const [exDateKey, setExDateKey] = useState('');
@@ -497,6 +523,161 @@ export function PlannerPage() {
             })}
           </ol>
         )}
+      </section>
+
+      {/* Explainable Recommendations */}
+      <section className="space-y-3 rounded-xl border border-stone-200 bg-white p-6">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
+          <Sparkles className="h-4 w-4 text-[#2f5d46]" aria-hidden="true" />
+          Explainable Recommendations
+        </h2>
+        {(recommendationsQuery.data?.recommendations ?? []).length === 0 ? (
+          <p className="text-xs text-stone-500">No actionable pending tasks to recommend.</p>
+        ) : (
+          <div className="divide-y divide-stone-200 rounded-lg border border-stone-200">
+            {(recommendationsQuery.data?.recommendations ?? []).slice(0, 6).map((rec, i) => (
+              <div
+                key={rec.taskId}
+                className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium text-stone-900">
+                    #{i + 1} {rec.title}
+                  </p>
+                  <p className="text-xs text-stone-600">{rec.reasons.join(' · ')}</p>
+                </div>
+                <span className="shrink-0 font-mono text-xs text-stone-500">
+                  Score {rec.totalScore.toFixed(2)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Suggested Schedule & Approved Work Blocks */}
+      <section className="space-y-4 rounded-xl border border-stone-200 bg-white p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-stone-900">
+            Suggested Schedule &amp; Approved Work Blocks
+          </h2>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => suggestedScheduleQuery.refetch()}
+              className="inline-flex items-center gap-1 rounded border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Regenerate
+            </button>
+            {(suggestedScheduleQuery.data?.suggestedBlocks ?? []).length > 0 && (
+              <button
+                type="button"
+                disabled={approveBatch.isPending}
+                onClick={() =>
+                  approveBatch.mutate({
+                    blocks: (suggestedScheduleQuery.data?.suggestedBlocks ?? []).map((b) => ({
+                      taskId: b.taskId,
+                      startAt: b.startAt,
+                      endAt: b.endAt,
+                      source: 'suggested',
+                      notes: b.reason,
+                    })),
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded bg-[#2f5d46] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#234735] disabled:opacity-50"
+              >
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                Accept All
+              </button>
+            )}
+          </div>
+        </div>
+
+        {(approveBlock.error instanceof ApiClientError ||
+          approveBatch.error instanceof ApiClientError) && (
+          <p role="alert" className="text-xs text-red-700">
+            {(approveBlock.error as ApiClientError | null)?.message ??
+              (approveBatch.error as ApiClientError | null)?.message}
+          </p>
+        )}
+
+        {(suggestedScheduleQuery.data?.suggestedBlocks ?? []).length === 0 ? (
+          <p className="text-xs text-stone-500">
+            No new work blocks suggested (all estimated tasks scheduled or no available windows).
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {(suggestedScheduleQuery.data?.suggestedBlocks ?? []).map((b, idx) => (
+              <div
+                key={`${b.taskId}-${b.startAt}-${idx}`}
+                className="flex flex-col gap-2 rounded-lg border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="text-xs">
+                  <p className="font-medium text-stone-900">
+                    {b.taskTitle} ({b.durationMinutes}m)
+                  </p>
+                  <p className="text-stone-600">
+                    {formatDateTimeInTimezone(b.startAt, timezone)} →{' '}
+                    {formatDateTimeInTimezone(b.endAt, timezone)} · {b.reason}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={approveBlock.isPending}
+                  onClick={() =>
+                    approveBlock.mutate({
+                      taskId: b.taskId,
+                      startAt: b.startAt,
+                      endAt: b.endAt,
+                      source: 'suggested',
+                      notes: b.reason,
+                    })
+                  }
+                  className="w-fit rounded border border-[#2f5d46] bg-[#eef4f0] px-3 py-1 text-xs font-medium text-[#234735]"
+                >
+                  Approve
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="border-t border-stone-200 pt-4">
+          <h3 className="text-xs font-semibold text-stone-700 uppercase">
+            Approved Work Blocks ({(approvedBlocksQuery.data?.blocks ?? []).length})
+          </h3>
+          {(approvedBlocksQuery.data?.blocks ?? []).length === 0 ? (
+            <p className="mt-2 text-xs text-stone-500">No approved work blocks yet.</p>
+          ) : (
+            <ul className="mt-2 space-y-1.5">
+              {(approvedBlocksQuery.data?.blocks ?? []).map((block) => (
+                <li
+                  key={block.id}
+                  className="flex items-center justify-between rounded border border-stone-200 bg-white px-3 py-2 text-xs"
+                >
+                  <div>
+                    <p className="font-medium text-stone-900">
+                      {block.taskTitle} ({block.durationMinutes}m)
+                    </p>
+                    <p className="text-stone-500">
+                      {formatDateTimeInTimezone(block.startAt, timezone)} →{' '}
+                      {formatDateTimeInTimezone(block.endAt, timezone)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => deleteBlock.mutate(block.id)}
+                    aria-label={`Remove approved block for ${block.taskTitle}`}
+                    className="text-stone-400 hover:text-red-700"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
     </div>
   );

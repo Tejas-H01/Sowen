@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Plus } from 'lucide-react';
+import { ArrowRight, Play, Plus, Sparkles } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import {
   TASK_CATEGORIES,
   TASK_PRIORITIES,
@@ -9,6 +10,7 @@ import {
 } from '@sowen/contracts';
 import { TaskCard } from '../components/TaskCard';
 import { TaskEditorModal } from '../components/TaskEditorModal';
+import { useRecommendationsQuery } from '../hooks/usePlanner';
 import {
   useCompleteTaskMutation,
   useCreateTaskMutation,
@@ -25,6 +27,7 @@ export function TodayPage() {
   const user = useAuthStore((s) => s.user);
   const timezone = user?.timezone ?? 'UTC';
   const dashboardQuery = useDashboardQuery();
+  const recommendationsQuery = useRecommendationsQuery();
 
   const createTask = useCreateTaskMutation();
   const updateTask = useUpdateTaskMutation();
@@ -92,6 +95,50 @@ export function TodayPage() {
               <p className={`mt-1 text-2xl font-semibold ${stat.tone}`}>{stat.value}</p>
             </div>
           ))}
+        </section>
+      )}
+
+      {recommendationsQuery.data && recommendationsQuery.data.recommendations.length > 0 && (
+        <section
+          aria-label="Recommended next task"
+          className="flex flex-col gap-3 rounded-lg border border-[#c7ddd0] bg-[#f4f8f5] p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          {(() => {
+            const top = recommendationsQuery.data.recommendations[0]!;
+            return (
+              <>
+                <div className="min-w-0 space-y-1">
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-[#2f5d46]">
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    Recommended Next
+                  </p>
+                  <p className="truncate text-sm font-semibold text-stone-900">{top.title}</p>
+                  <p className="text-xs text-stone-600">
+                    {top.reasons.slice(0, 2).join(' · ')}
+                    {top.remainingEffortMinutes !== null
+                      ? ` · ~${top.remainingEffortMinutes}m remaining`
+                      : ''}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Link
+                    to={`/focus?taskId=${encodeURIComponent(top.taskId)}`}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[#2f5d46] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#234735]"
+                  >
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    Start Focus
+                  </Link>
+                  <Link
+                    to="/planner"
+                    className="inline-flex items-center gap-1 rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                  >
+                    View Planner
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              </>
+            );
+          })()}
         </section>
       )}
 

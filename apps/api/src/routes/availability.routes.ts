@@ -12,6 +12,7 @@ import {
   upsertAvailabilityException,
   upsertAvailabilityPolicy,
 } from '../services/availability.service.js';
+import { listApprovedOccupiedIntervals } from '../services/planner.service.js';
 import { sendSuccess } from '../utils/http.js';
 
 export interface AvailabilityRouterDeps {
@@ -63,10 +64,14 @@ export function createAvailabilityRouter(deps: AvailabilityRouterDeps): Router {
     const rawDays = Number(req.query['horizonDays'] ?? 14);
     const horizonDays =
       Number.isInteger(rawDays) && rawDays >= 1 && rawDays <= 30 ? rawDays : 14;
+    const now = new Date();
+    const occupied = await listApprovedOccupiedIntervals(req.auth.userId, now);
     const report = await computeUserFeasibilityReport(
       req.auth.userId,
       req.auth.timezone,
       horizonDays,
+      now,
+      occupied,
     );
     sendSuccess(res, 200, report);
   });
