@@ -2,14 +2,18 @@
 
 Sowen is an intelligent personal To-Do application built as a TypeScript modular monolith for students, developers, and individuals managing multiple commitments.
 
-> **Current Status (Phase 1.2 — P0 Core Implemented):** Multi-user registration, login, rotating `HttpOnly` refresh cookies + in-memory JWTs, profile & timezone settings, password change with session revocation, personal task CRUD, completion/reopen, search/filtering/sorting/pagination, timezone-aware `Today` dashboard, `Upcoming` schedule, and strict server-side ownership enforcement are implemented and verified. Intelligence engines (P1), Focus workspace (P1), Growth world (P2), and offline sync (P2) are scheduled in subsequent phases.
+> **Current Status (Phase 2.1 — P0 Core + Focus Workspace Implemented):** Multi-user registration, login, rotating `HttpOnly` refresh cookies + in-memory JWTs, profile & timezone settings, password change with session revocation, personal task CRUD, completion/reopen, search/filtering/sorting/pagination, timezone-aware `Today` & `Upcoming` views, strict server-side ownership enforcement, and the full **Focus Workspace** (`Pomodoro`, `Deep Work`, `Stopwatch`, `Manual Effort`, authoritative `work_sessions` effort tracking, and task effort aggregation) are implemented and verified. Intelligence engines (`PLAN`), Growth world (`GROW`), and offline sync remain scheduled in subsequent phases.
 
-## Implemented Features (Phase 1.2)
+## Implemented Features (Phase 2.1)
 
 - **Authentication & Sessions:** Registration, login, single-flight silent refresh, refresh token rotation with reuse detection, logout, and logout-all-devices (`crypto.scrypt` password hashing, `HS256` access JWT in memory, `SHA-256` hashed refresh tokens in MongoDB, `Origin` + double-submit CSRF checks, auth rate limiting).
 - **Profile & Preferences:** View/edit display name, email (with current-password verification), auto-detected & editable IANA timezone, and password change (revokes active sessions).
 - **Personal Task Management:** Create, view, edit (with atomic optimistic `version` conflict checks), soft-delete, complete, reopen, search (`title`/`description`), filter (`status`, `priority`, `category`, `deadlineCondition`), sort (`dueAt`, `priority`, `createdAt`, `updatedAt`), and paginate.
 - **Dashboard & Views:** `Today` (personalized greeting, live pending/completed/overdue/due-today/upcoming counts, quick task creation, action lists), `All Tasks`, `Upcoming` (grouped chronologically in user's IANA timezone), and `Settings`.
+- **Focus Workspace & Effort Tracking:**
+  - Four focus modes: configurable **Pomodoro** (25m/5m/15m defaults, long break after 4 work intervals, explicit interval transitions, break time excluded from effort), **Deep Work** (60m default capped countdown), **Stopwatch** (open-ended), and **Manual Effort** logging (rejects future timestamps).
+  - Timestamp-based deterministic timer math in `@sowen/domain` resilient to tab inactivity, page refresh, and navigation, paired with a compact persistent active-session indicator in the sidebar.
+  - Database-level single active/paused session enforcement via partial unique index on `work_sessions`, idempotent completion, and authoritative aggregation of actual recorded effort onto tasks without auto-completing tasks.
 - **Ownership Enforcement:** Every private endpoint derives `userId` strictly from verified JWT context, rejects client-supplied owner IDs, and returns consistent `404` responses for nonexistent or cross-user tasks.
 
 ## Project Structure

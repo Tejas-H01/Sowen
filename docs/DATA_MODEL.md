@@ -18,9 +18,16 @@
   - `{ userId: 1, deletedAt: 1, category: 1, priority: 1 }`
   - `{ userId: 1, deletedAt: 1, updatedAt: -1 }`
 
+### `work_sessions` (`WorkSessionModel`) — Implemented (Phase 2.1)
+- Fields: `clientUuid`, `userId` (`ObjectId` ref `User`), `taskId` (`ObjectId` ref `Task`, nullable), `mode` (`pomodoro | deep_work | stopwatch | manual`), `status` (`active | paused | completed | cancelled`), `pomodoroPhase` (`work | short_break | long_break | null`), `completedWorkIntervals`, `pomodoroConfig`, `plannedDurationSeconds`, `startedAt` (UTC), `currentIntervalStartedAt` (UTC), `pausedAt` (UTC), `accumulatedPausedMs`, `accumulatedActiveSeconds`, `endedAt` (UTC), `actualEffortSeconds`, `completionReason`, `notes`, `version`, `createdAt`, `updatedAt`.
+- Indexes:
+  - `{ userId: 1, clientUuid: 1 }` (`unique: true`)
+  - `{ userId: 1 }` (`unique: true, partialFilterExpression: { status: { $in: ['active', 'paused'] } }`) — guarantees at most one active or paused session per user at the DB level.
+  - `{ userId: 1, status: 1, endedAt: -1 }`
+  - `{ userId: 1, taskId: 1, status: 1, endedAt: -1 }`
+
 ## Planned Collections (Future Phases)
-- `work_sessions` (P1, authoritative source of actual effort)
-- `availability_rules` & `availability_exceptions` (P1)
+- `availability_rules` & `availability_exceptions` (Phase 2.2)
 - `task_events` (P1/P2)
 - `reward_events`, `user_worlds`, `user_achievements` (P2, authoritative idempotent progression ledger)
 - `sync_operations` (P2)

@@ -10,6 +10,12 @@
   - Real `Today`, `All Tasks`, `Upcoming`, `Settings`, `Login`, and `Register` UI views.
   - Unit + isolated `MongoMemoryServer` integration tests covering auth, tasks, timezone boundaries, and cross-user isolation.
 
+- **Phase 2.1 (P1 — Focus Workspace & Effort Tracking):**
+  - Pure timestamp-based timer & Pomodoro math in `@sowen/domain`.
+  - `work_sessions` collection with DB-level single active/paused session partial unique index.
+  - `/api/v1/focus-sessions/*` REST endpoints with atomic version checks, idempotent completion, and strict ownership.
+  - Quiet `/focus` workspace UI, compact sidebar active-session banner, task `Focus` quick-start button, and authoritative task effort aggregation.
+
 ## Next Phases
-- **Phase 2 (P1 — Core Differentiation):** Focus workspace (`work_sessions`, Pomodoro/Deep Work/Stopwatch/Manual effort), concurrency-safe finish-to-start dependencies, Estimation Engine, Availability & Feasibility Engine, and Explainable Recommendations.
+- **Phase 2.2 (P1 — Deterministic Planning Engines):** Concurrency-safe finish-to-start dependencies, median-ratio Estimation Engine (consuming `work_sessions`), Availability & Feasibility Engine, and Explainable Recommendations.
 - **Phase 3 (P2 — Extended Experience):** Overdue Recovery, SVG `My World` & idempotent achievements, Dexie offline cache/sync (if schedule permits), Insights, JSON/CSV exports, and Playwright E2E.
