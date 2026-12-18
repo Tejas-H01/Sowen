@@ -49,3 +49,29 @@ export function fromDatetimeLocalValue(localValue: string): string | null {
   if (Number.isNaN(date.getTime())) return null;
   return date.toISOString();
 }
+
+export function formatTimerClock(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(clamped / 3600);
+  const minutes = Math.floor((clamped % 3600) / 60);
+  const seconds = clamped % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hours > 0) {
+    return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+  }
+  return `${pad(minutes)}:${pad(seconds)}`;
+}
+
+export function formatEffortHuman(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.round(totalSeconds));
+  if (clamped < 60) {
+    return `${clamped}s`;
+  }
+  const totalMinutes = Math.round(clamped / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  if (hours === 0) {
+    return `${mins}m`;
+  }
+  return mins === 0 ? `${hours}h` : `${hours}h ${mins}m`;
+}

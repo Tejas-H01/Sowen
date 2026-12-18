@@ -4,6 +4,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { PRIMARY_NAV_ITEMS } from '../config/navigation';
 import { useLogoutMutation } from '../hooks/useAuth';
 import { useAuthStore } from '../stores/authStore';
+import { ActiveFocusBanner } from './ActiveFocusBanner';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const user = useAuthStore((s) => s.user);
@@ -50,6 +51,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </NavLink>
               ))}
             </nav>
+
+            <ActiveFocusBanner />
           </div>
 
           {user && (

@@ -5,6 +5,7 @@ import { AppShell } from './components/AppShell';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { refreshSessionSingleFlight } from './lib/apiClient';
 import { AllTasksPage } from './pages/AllTasksPage';
+import { FocusPage } from './pages/FocusPage';
 import { FutureModulePage } from './pages/FutureModulePage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -58,17 +59,7 @@ export function App() {
                 />
               }
             />
-            <Route
-              path="/focus"
-              element={
-                <FutureModulePage
-                  title="Focus"
-                  pillar="FOCUS"
-                  plannedPhase="Phase 2 (P1)"
-                  summary="Task-linked Pomodoro, deep work, stopwatch, and manual effort tracking powered by timestamp calculations."
-                />
-              }
-            />
+            <Route path="/focus" element={<FocusPage />} />
             <Route
               path="/world"
               element={

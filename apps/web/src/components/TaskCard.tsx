@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Calendar, Check, Clock, Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import { Calendar, Check, Clock, Pencil, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import type { TaskDto } from '@sowen/contracts';
-import { formatDateTimeInTimezone } from '../lib/dateFormat';
+import { formatDateTimeInTimezone, formatEffortHuman } from '../lib/dateFormat';
 import { CategoryBadge, DeadlineBadge, PriorityBadge } from './TaskBadges';
 
 export interface TaskCardProps {
@@ -81,12 +82,28 @@ export function TaskCard({
                   {task.originalEstimateMinutes}m est
                 </span>
               )}
+
+              {(task.actualEffortSeconds > 0 || task.originalEstimateMinutes !== null) && (
+                <span className="inline-flex items-center gap-1 text-xs text-[#2f5d46]">
+                  {formatEffortHuman(task.actualEffortSeconds)} logged
+                </span>
+              )}
             </div>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {isCompleted ? (
+          {!isCompleted ? (
+            <Link
+              to={`/focus?taskId=${encodeURIComponent(task.id)}`}
+              title="Start focus session on this task"
+              aria-label={`Start focus on ${task.title}`}
+              className="inline-flex items-center gap-1 rounded border border-stone-200 px-2 py-1 text-xs font-medium text-[#2f5d46] hover:border-[#2f5d46] hover:bg-[#eef4f0] focus-visible:outline-2 focus-visible:outline-[#2f5d46]"
+            >
+              <Play className="h-3 w-3" aria-hidden="true" />
+              Focus
+            </Link>
+          ) : (
             <button
               type="button"
               disabled={isBusy}
@@ -97,7 +114,7 @@ export function TaskCard({
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
             </button>
-          ) : null}
+          )}
 
           <button
             type="button"
