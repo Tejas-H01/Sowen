@@ -8,6 +8,7 @@ import { AllTasksPage } from './pages/AllTasksPage';
 import { FocusPage } from './pages/FocusPage';
 import { FutureModulePage } from './pages/FutureModulePage';
 import { LoginPage } from './pages/LoginPage';
+import { MyWorldPage } from './pages/MyWorldPage';
 import { PlannerPage } from './pages/PlannerPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -51,17 +52,7 @@ export function App() {
             <Route path="/upcoming" element={<UpcomingPage />} />
             <Route path="/planner" element={<PlannerPage />} />
             <Route path="/focus" element={<FocusPage />} />
-            <Route
-              path="/world"
-              element={
-                <FutureModulePage
-                  title="My World"
-                  pillar="GROW"
-                  plannedPhase="Phase 3 (P2)"
-                  summary="Optional, non-punitive evolving SVG environment backed by an idempotent server-authoritative reward ledger."
-                />
-              }
-            />
+            <Route path="/world" element={<MyWorldPage />} />
             <Route
               path="/insights"
               element={

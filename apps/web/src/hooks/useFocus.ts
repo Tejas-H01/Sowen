@@ -67,6 +67,8 @@ function useInvalidateFocusAndTasks() {
     void queryClient.invalidateQueries({ queryKey: ['focus'] });
     void queryClient.invalidateQueries({ queryKey: ['tasks'] });
     void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    void queryClient.invalidateQueries({ queryKey: ['world'] });
+    void queryClient.invalidateQueries({ queryKey: ['insights'] });
   };
 }
 

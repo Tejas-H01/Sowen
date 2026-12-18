@@ -20,6 +20,7 @@ import { createPlannerRouter } from './routes/planner.routes.js';
 import { createSystemRouter } from './routes/system.routes.js';
 import { createTasksRouter } from './routes/tasks.routes.js';
 import { createUsersRouter } from './routes/users.routes.js';
+import { createWorldRouter } from './routes/world.routes.js';
 
 export interface CreateAppOptions {
   corsOrigin?: string;
@@ -143,6 +144,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/focus-sessions', createFocusRouter({ requireAuth }));
   app.use('/api/v1/availability', createAvailabilityRouter({ requireAuth }));
   app.use('/api/v1/planner', createPlannerRouter({ requireAuth }));
+  app.use('/api/v1/world', createWorldRouter({ requireAuth }));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

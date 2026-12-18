@@ -19,7 +19,9 @@ import {
 } from '@sowen/domain';
 import { AppError } from '../errors/AppError.js';
 import { TaskModel } from '../models/Task.model.js';
+import { UserModel } from '../models/User.model.js';
 import { WorkSessionModel, type WorkSessionDocument } from '../models/WorkSession.model.js';
+import { recordFocusCompletionReward } from './gamification.service.js';
 
 const DEFAULT_POMODORO_CONFIG: PomodoroConfig = {
   workDurationMinutes: 25,
@@ -302,6 +304,16 @@ export async function pauseFocusSession(
     });
   }
 
+  const owner = await UserModel.findById(ownerId).select('timezone').lean();
+  await recordFocusCompletionReward(
+    userId,
+    updated._id.toString(),
+    updated.mode,
+    updated.actualEffortSeconds,
+    owner?.timezone ?? 'UTC',
+    now,
+  );
+
   const titleMap = updated.taskId
     ? await loadTaskTitlesMap(userId, [updated.taskId])
     : new Map<string, string>();
@@ -370,6 +382,16 @@ export async function resumeFocusSession(
       message: 'Session version conflict; please refresh and retry',
     });
   }
+
+  const owner = await UserModel.findById(ownerId).select('timezone').lean();
+  await recordFocusCompletionReward(
+    userId,
+    updated._id.toString(),
+    updated.mode,
+    updated.actualEffortSeconds,
+    owner?.timezone ?? 'UTC',
+    now,
+  );
 
   const titleMap = updated.taskId
     ? await loadTaskTitlesMap(userId, [updated.taskId])
@@ -462,6 +484,16 @@ export async function advancePomodoroSession(
       message: 'Session version conflict; please refresh and retry',
     });
   }
+
+  const owner = await UserModel.findById(ownerId).select('timezone').lean();
+  await recordFocusCompletionReward(
+    userId,
+    updated._id.toString(),
+    updated.mode,
+    updated.actualEffortSeconds,
+    owner?.timezone ?? 'UTC',
+    now,
+  );
 
   const titleMap = updated.taskId
     ? await loadTaskTitlesMap(userId, [updated.taskId])
@@ -585,6 +617,16 @@ export async function finishFocusSession(
     });
   }
 
+  const owner = await UserModel.findById(ownerId).select('timezone').lean();
+  await recordFocusCompletionReward(
+    userId,
+    updated._id.toString(),
+    updated.mode,
+    updated.actualEffortSeconds,
+    owner?.timezone ?? 'UTC',
+    now,
+  );
+
   const titleMap = updated.taskId
     ? await loadTaskTitlesMap(userId, [updated.taskId])
     : new Map<string, string>();
@@ -665,6 +707,16 @@ export async function cancelFocusSession(
       message: 'Session version conflict; please refresh and retry',
     });
   }
+
+  const owner = await UserModel.findById(ownerId).select('timezone').lean();
+  await recordFocusCompletionReward(
+    userId,
+    updated._id.toString(),
+    updated.mode,
+    updated.actualEffortSeconds,
+    owner?.timezone ?? 'UTC',
+    now,
+  );
 
   const titleMap = updated.taskId
     ? await loadTaskTitlesMap(userId, [updated.taskId])

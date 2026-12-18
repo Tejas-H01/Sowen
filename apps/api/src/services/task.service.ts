@@ -29,6 +29,7 @@ import {
   computeSuggestedMinutesForTask,
   loadUserEstimationBaseline,
 } from './estimation.service.js';
+import { recordTaskCompletionReward } from './gamification.service.js';
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -506,6 +507,17 @@ async function transitionTaskStatus(
       code: 'NOT_FOUND',
       message: 'Task not found',
     });
+  }
+
+  if (targetStatus === 'completed') {
+    await recordTaskCompletionReward(
+      userId,
+      updated._id.toString(),
+      updated.title,
+      (updated.dependsOnTaskIds ?? []).length > 0,
+      timeZone,
+      now,
+    );
   }
 
   const [dto] = await mapTaskDtos(userId, timeZone, [updated], now);
