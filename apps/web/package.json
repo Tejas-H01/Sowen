@@ -13,6 +13,7 @@
     "@sowen/contracts": "0.1.0",
     "@sowen/domain": "0.1.0",
     "@tanstack/react-query": "^5.108.8",
+    "dexie": "^4.4.7",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -24,6 +25,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "fake-indexeddb": "^6.2.9",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.4"
   }

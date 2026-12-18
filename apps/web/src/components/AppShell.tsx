@@ -5,13 +5,26 @@ import { PRIMARY_NAV_ITEMS } from '../config/navigation';
 import { useLogoutMutation } from '../hooks/useAuth';
 import { useAuthStore } from '../stores/authStore';
 import { ActiveFocusBanner } from './ActiveFocusBanner';
+import { OfflineStatusBanner } from './OfflineStatusBanner';
+import { useOfflineStore } from '../stores/offlineStore';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const user = useAuthStore((s) => s.user);
+  const pendingOutboxCount = useOfflineStore((s) => s.pendingOutboxCount);
+  const conflictCount = useOfflineStore((s) => s.conflictCount);
   const logout = useLogoutMutation();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
+    const unsynced = pendingOutboxCount + conflictCount;
+    if (
+      unsynced > 0 &&
+      !window.confirm(
+        `You have ${unsynced} unsynchronized offline change${unsynced === 1 ? '' : 's'}. Signing out clears local offline caches and discards those pending changes. Continue?`,
+      )
+    ) {
+      return;
+    }
     await logout.mutateAsync();
     navigate('/login', { replace: true });
   };
@@ -53,6 +66,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </nav>
 
             <ActiveFocusBanner />
+            <OfflineStatusBanner />
           </div>
 
           {user && (

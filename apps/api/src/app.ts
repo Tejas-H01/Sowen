@@ -19,6 +19,7 @@ import { createExportsRouter } from './routes/exports.routes.js';
 import { createFocusRouter } from './routes/focus.routes.js';
 import { createInsightsRouter } from './routes/insights.routes.js';
 import { createPlannerRouter } from './routes/planner.routes.js';
+import { createSyncRouter } from './routes/sync.routes.js';
 import { createSystemRouter } from './routes/system.routes.js';
 import { createTasksRouter } from './routes/tasks.routes.js';
 import { createUsersRouter } from './routes/users.routes.js';
@@ -149,6 +150,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/world', createWorldRouter({ requireAuth }));
   app.use('/api/v1/insights', createInsightsRouter({ requireAuth }));
   app.use('/api/v1/exports', createExportsRouter({ requireAuth }));
+  app.use('/api/v1/sync', createSyncRouter({ requireAuth }));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

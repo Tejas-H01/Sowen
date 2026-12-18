@@ -8,7 +8,20 @@ import type {
   UserProfileDto,
 } from '@sowen/contracts';
 import { apiRequest } from '../lib/apiClient';
+import { clearOfflineDbForUser } from '../lib/offlineDb';
 import { useAuthStore } from '../stores/authStore';
+import { useOfflineStore } from '../stores/offlineStore';
+
+async function cleanupClientUserCaches(userId: string | undefined): Promise<void> {
+  if (userId) {
+    try {
+      await clearOfflineDbForUser(userId);
+    } catch {
+      // Ignore IndexedDB cleanup errors in unsupported environments
+    }
+  }
+  useOfflineStore.getState().reset();
+}
 
 export function useLoginMutation() {
   const setSession = useAuthStore((s) => s.setSession);
@@ -46,6 +59,7 @@ export function useLogoutMutation() {
 
   return useMutation({
     mutationFn: async () => {
+      const userId = useAuthStore.getState().user?.id;
       try {
         await apiRequest<{ loggedOut: boolean }>('/api/v1/auth/logout', {
           method: 'POST',
@@ -53,6 +67,7 @@ export function useLogoutMutation() {
       } finally {
         clearSession();
         queryClient.clear();
+        await cleanupClientUserCaches(userId);
       }
     },
   });
@@ -64,11 +79,13 @@ export function useLogoutAllMutation() {
 
   return useMutation({
     mutationFn: async () => {
+      const userId = useAuthStore.getState().user?.id;
       const result = await apiRequest<{ revokedCount: number }>('/api/v1/auth/logout-all', {
         method: 'POST',
       });
       clearSession();
       queryClient.clear();
+      await cleanupClientUserCaches(userId);
       return result;
     },
   });
@@ -106,8 +123,10 @@ export function useChangePasswordMutation() {
         },
       ),
     onSuccess: () => {
+      const userId = useAuthStore.getState().user?.id;
       clearSession();
       queryClient.clear();
+      void cleanupClientUserCaches(userId);
     },
   });
 }

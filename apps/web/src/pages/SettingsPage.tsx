@@ -9,6 +9,18 @@ import {
 } from '../hooks/useAuth';
 import { ApiClientError } from '../lib/apiClient';
 import { useAuthStore } from '../stores/authStore';
+import { useOfflineStore } from '../stores/offlineStore';
+
+function confirmLogoutWithPending(): boolean {
+  const { pendingOutboxCount, conflictCount } = useOfflineStore.getState();
+  const unsynced = pendingOutboxCount + conflictCount;
+  if (unsynced === 0) {
+    return true;
+  }
+  return window.confirm(
+    `You have ${unsynced} unsynchronized offline change${unsynced === 1 ? '' : 's'}. Signing out clears local offline caches and discards those pending changes. Continue?`,
+  );
+}
 
 export function SettingsPage() {
   const user = useAuthStore((s) => s.user);
@@ -277,6 +289,7 @@ export function SettingsPage() {
             type="button"
             disabled={logout.isPending}
             onClick={async () => {
+              if (!confirmLogoutWithPending()) return;
               await logout.mutateAsync();
               navigate('/login', { replace: true });
             }}
@@ -289,6 +302,7 @@ export function SettingsPage() {
             type="button"
             disabled={logoutAll.isPending}
             onClick={async () => {
+              if (!confirmLogoutWithPending()) return;
               await logoutAll.mutateAsync();
               navigate('/login', { replace: true });
             }}

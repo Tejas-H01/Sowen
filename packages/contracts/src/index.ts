@@ -9,3 +9,4 @@ export * from './planner.js';
 export * from './recovery.js';
 export * from './world.js';
 export * from './insights.js';
+export * from './sync.js';
