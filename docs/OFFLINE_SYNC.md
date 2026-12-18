@@ -1,10 +1,11 @@
 # Offline & Sync Design
 
 ## Status
-- **Implemented (Phase 1.1):** Client UUID contract (`UuidSchema`) only. IndexedDB/Dexie sync is **deferred to Phase 3** (or post-P1 if time requires); offline support is explicitly not claimed yet.
+- **Implemented (Milestone H):** User-scoped Dexie IndexedDB cache (`sowen_db_<userId>`), persistent mutation outbox, offline task creation/edit/complete/reopen/delete/search/filter, automatic reconnect sync manager, idempotent server replay (`POST /api/v1/sync/tasks`), tombstone delta pulls (`GET /api/v1/sync/tasks/pull`), and interactive conflict resolution (`OfflineStatusBanner`).
+- **Scope Boundary:** Focus sessions, dependency mutations, planner scheduling, and world mutations remain online-only; offline functionality focuses reliably on personal task management.
 
-## Planned Architecture & Boundaries
-- **Logical Isolation Only:** IndexedDB databases are namespaced per user (`sowen_db_<userId>`). This provides **logical isolation only, not encryption or authentication**.
-- **Safe Logout:** Explicit logout must wipe the user's local IndexedDB store and query caches.
-- **Auth Expiry Offline:** Cached reads and queued outbox mutations (`sync_operations`) may proceed locally for an already-authenticated session, but synchronization requires a valid server session—expired/revoked sessions prompt re-authentication before flushing mutations.
-- **Idempotency & Conflicts:** Client-generated UUIDs, record `version` numbers, `deletedAt` tombstones, and `sync_operations` prevent duplicate creation and detect concurrent edits.
+## Protocol & Security Boundaries
+- **Logical Isolation Only:** `sowen_db_<userId>` separates per-account caches logically; it is **not encryption or offline authentication**. Neither access JWTs nor refresh cookies are stored in IndexedDB or `localStorage`.
+- **Safe Logout & Password Change:** `useLogoutMutation`, `useLogoutAllMutation`, and `useChangePasswordMutation` delete the active user's IndexedDB database and clear TanStack Query caches. Logout UI prompts for confirmation if unsynchronized outbox or conflict items remain.
+- **Expired Sessions:** If synchronization receives `401 Unauthorized`, the sync status pauses in `auth_required` preserving unsent outbox entries until the user re-authenticates.
+- **Idempotency & Conflict Safety:** Each queued client action carries a unique `operationId`, `clientUuid`, and `baseVersion`. The server logs processed operations in `sync_operations` (`{ userId, operationId }` unique index) for exact duplicate replay, rejects stale versions with `status: 'conflict'` (returning the authoritative server task), and exposes soft-delete tombstones via `/sync/tasks/pull`.

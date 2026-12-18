@@ -1,21 +1,20 @@
 # Implementation Plan
 
-## Completed
-- **Phase 1.0:** Initialization audit.
-- **Phase 1.1:** Foundation (monorepo, `@sowen/contracts`, `@sowen/domain`, Express 5 health/readiness, React + Vite shell, CI, docs & ADRs).
-- **Phase 1.2 (P0 — Mandatory Core):**
-  - Auth Option A (`register`, `login`, `refresh` rotation + reuse detection, `logout`, `logout-all`), `crypto.scrypt`, CSRF/Origin protection, auth rate limiting.
-  - Profile view/edit, auto-detected/editable IANA timezone, and password change with session revocation.
-  - Personal task CRUD, complete/reopen, soft delete, atomic `version` conflict checks, search/filter/sort/pagination, and strict ownership enforcement.
-  - Real `Today`, `All Tasks`, `Upcoming`, `Settings`, `Login`, and `Register` UI views.
-  - Unit + isolated `MongoMemoryServer` integration tests covering auth, tasks, timezone boundaries, and cross-user isolation.
+## Completed Milestones
+- **Phase 1.0–1.1:** Initialization audit and monorepo foundation (`packages/contracts`, `packages/domain`, Express 5 health/readiness, React + Vite shell, ADRs).
+- **Phase 1.2 & 1.2.1:** Mandatory P0 Core (Auth Option A, profile & password management, personal task CRUD/search/filter/sort/dashboard, strict ownership, lifecycle regression tests).
+- **Phase 2.1 (FOCUS):** Timestamp-based Pomodoro, Deep Work, Stopwatch & Manual Effort `work_sessions` and `/focus` UI.
+- **Milestone A (PLAN — Estimation):** Median-ratio adaptive estimation engine, accept/dismiss/revise UI.
+- **Milestone B (MANAGE/PLAN — Dependencies):** Pure DAG graph validation + MongoDB transaction `graphRevision` concurrency safety.
+- **Milestone C (PLAN — Availability & Feasibility):** Weekly windows, exceptions, buffers, and greedy workload feasibility.
+- **Milestone D (PLAN — Recommendations & Scheduling):** Weighted deterministic ranking, explainable suggestions, and overlap-safe `planned_blocks`.
+- **Milestone E (PLAN — Overdue Recovery):** Approval-gated overdue triage (`reschedule`, `split`, `revise_effort`, `reprioritize`, `allocate_block`).
+- **Milestone F (GROW — Personal World & Achievements):** Idempotent `reward_events`, level progression, server-evaluated achievements, and staged SVG garden.
+- **Milestone G (Insights & Private Exports):** Timezone-grouped analytics and JSON/formula-safe CSV exports.
+- **Milestone H (Offline Sync):** Per-user Dexie IndexedDB task cache, outbox replay, tombstone pulls, and conflict resolution banner.
+- **Milestone I–K (Integration, Verification & Docs):** Cross-module replica-set pipeline tests, documentation alignment, and Git push to `origin/main`.
 
-- **Phase 2.1 (P1 — Focus Workspace & Effort Tracking):**
-  - Pure timestamp-based timer & Pomodoro math in `@sowen/domain`.
-  - `work_sessions` collection with DB-level single active/paused session partial unique index.
-  - `/api/v1/focus-sessions/*` REST endpoints with atomic version checks, idempotent completion, and strict ownership.
-  - Quiet `/focus` workspace UI, compact sidebar active-session banner, task `Focus` quick-start button, and authoritative task effort aggregation.
-
-## Next Phases
-- **Phase 2.2 (P1 — Deterministic Planning Engines):** Concurrency-safe finish-to-start dependencies, median-ratio Estimation Engine (consuming `work_sessions`), Availability & Feasibility Engine, and Explainable Recommendations.
-- **Phase 3 (P2 — Extended Experience):** Overdue Recovery, SVG `My World` & idempotent achievements, Dexie offline cache/sync (if schedule permits), Insights, JSON/CSV exports, and Playwright E2E.
+## Remaining / Subsequent Phase
+- Product-wide UI/UX visual polish pass (dedicated subsequent prompt).
+- Automated Playwright end-to-end browser tests and production cloud hosting setup.
+- Pushing `.github/workflows/ci.yml` from an authenticated session with GitHub `workflow` PAT scope.

@@ -1,11 +1,24 @@
 # Testing Strategy
 
-## Implemented (Phase 1.1)
-- **Vitest** configured across `packages/*` and `apps/*`.
-- **Unit Tests:** `@sowen/contracts` schema/category/UUID/timezone validation; `@sowen/domain` deterministic timezone classification and timestamp focus math.
-- **API Integration Tests (Supertest):** Liveness (`/api/v1/health`), readiness (`/api/v1/ready` connected `200` and unavailable `503`), 404 envelope, CORS rejection (`403`), security headers, and env placeholder rejection.
+## Automated Test Coverage
+All suites run deterministically via `npm test` (`vitest run` with sequential file execution configured for local disk constraints):
 
-## Planned Testing (Phase 1.2–3)
-- **P0 Integration Tests:** Real MongoDB tests covering registration, login, token rotation/revocation, CSRF/Origin checks, task CRUD, search/filtering, and **cross-user ownership rejection (403/404)**.
-- **P1 Domain Unit Tests:** Exhaustive deterministic tests for Estimation, Dependency DAG, Feasibility, and Recommendation engines with fixed `now: Date`.
-- **P2 E2E Tests (Playwright):** Critical browser journeys in `tests/e2e/`.
+- **Pure Domain Unit Tests (`packages/domain/tests/`):**
+  - `domain.test.ts`: Timezone calendar boundaries and timestamp-based timer math.
+  - `estimation.test.ts`, `dependencies.test.ts`, `availability.test.ts`, `recommendations.test.ts`, `recovery.test.ts`, `progression.test.ts`, `insights.test.ts`: Fixed `now: Date` deterministic engine tests.
+- **Shared Contracts (`packages/contracts/tests/contracts.test.ts`):** Strict Zod schema validation across auth, tasks, categories, UUIDs, and timezones.
+- **API Liveness, Readiness & HTTP Hardening (`apps/api/tests/system.test.ts`):** Supertest health/readiness (`200`/`503`), CORS, headers, and config validation.
+- **Isolated Real MongoDB (`MongoMemoryServer`) Integration Tests (`apps/api/tests/`):**
+  - `auth-and-tasks.integration.test.ts`: Full auth lifecycle, token rotation/revocation, CSRF, task CRUD, dashboard/timezone calculations, and cross-user rejection.
+  - `focus.integration.test.ts`: Single active/paused session enforcement, pause/resume/finish idempotency, Pomodoro break exclusion, manual effort validation, and cross-user rejection.
+  - `estimation.integration.test.ts`, `availability.integration.test.ts`, `world.integration.test.ts`, `insights-and-exports.integration.test.ts`, `sync.integration.test.ts`: Real DB verification of calibration, capacity feasibility, idempotent rewards, CSV formula escaping, offline replay/conflicts, and ownership boundaries.
+- **Replica-Set Transactional (`MongoMemoryReplSet`) Tests (`apps/api/tests/`):**
+  - `dependencies.integration.test.ts`: Concurrent opposite dependency edge race prevention, deleted prerequisites, and cross-user rejection.
+  - `planner.integration.test.ts`: Recommendation filtering, atomic schedule approval, overlap prevention (`409`), and cross-user rejection.
+  - `recovery.integration.test.ts`: Approval-gated overdue reschedule and atomic task splits.
+  - `cross-module.integration.test.ts`: End-to-end connected pipeline verification across all modules plus User B isolation.
+- **Frontend Offline IndexedDB Tests (`apps/web/tests/offlineDb.test.ts`):** `fake-indexeddb/auto` verification of Dexie CRUD, optimistic version chaining, search/filtering, outbox counting, multi-user DB separation, and logout deletion.
+
+## Live & Browser Verification Notes
+- Isolated integration tests run against in-memory MongoDB (`MongoMemoryServer` / `MongoMemoryReplSet`), never mutating development Atlas data.
+- Interactive headless Chrome DevTools browser automation was blocked by environment permissions; manual UI walkthrough steps are documented in the completion report.
