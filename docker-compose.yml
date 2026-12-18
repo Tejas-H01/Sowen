@@ -1,0 +1,25 @@
+# Optional local MongoDB infrastructure for portable/CI parity.
+# Local development for Sowen currently targets MongoDB Atlas; Docker is not required.
+services:
+  mongodb:
+    image: mongo:8.0
+    container_name: sowen-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - sowen_mongo_data:/data/db
+    healthcheck:
+      test: >
+        mongosh --quiet --eval "
+          try { rs.status().ok } catch (e) {
+            rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }).ok
+          }
+        "
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  sowen_mongo_data:
